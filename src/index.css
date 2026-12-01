@@ -1630,6 +1630,18 @@ button.bar-row-selected {
   font-size: 15px;
 }
 
+/* Inline flag inside a line of text (curse counts, trivia, mines): a highlight, not a block,
+   so its padding never spills onto the lines and buttons around it. */
+span.flag {
+  display: inline;
+  margin: 0;
+  padding: 1px 6px;
+  border-radius: 6px;
+  line-height: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
 .penalty {
   color: var(--alert);
 }
@@ -2613,6 +2625,37 @@ button.pcard {
   margin-top: 8px;
   background: var(--alert-ink);
   color: var(--alert);
+}
+
+/* The round's pinned banners (BannerStack): one sticky strip, so two banners never sit on top of
+   each other, on a solid backing so scrolled content never peeks out around them. */
+.banner-stack {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + var(--hdrdrop));
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+  background: var(--bg);
+  max-height: 50dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.banner-stack:empty {
+  display: none;
+}
+
+.banner-stack > .freeze-banner,
+.banner-stack > .blocked-banner {
+  position: static;
+  margin: 0;
+}
+
+/* A freeze is the one thing to act on now: always first. */
+.banner-stack > .freeze-banner {
+  order: -1;
 }
 
 /* Hider judging a curse: their own proof next to the seekers' (e.g. Sculling videos). */
