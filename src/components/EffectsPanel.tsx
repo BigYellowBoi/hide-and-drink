@@ -16,7 +16,6 @@ import {
   proofKind,
   setupFor,
   otherBlocks,
-  questionsBlockedBy,
   triviaTodo,
   countText,
   countsOwed,
@@ -34,7 +33,7 @@ import { describeError } from '../lobby/messages'
 import type { GameSync } from '../sync/engine'
 import type { Team } from '../sync/types'
 import { CardFace } from './CardFace'
-import { BanList, CardUtility, LockBanner, VetoButton, VetoSummary } from './CardExtras'
+import { BanList, CardUtility, VetoButton, VetoSummary } from './CardExtras'
 import { useProofPhoto } from './useProofPhoto'
 import { PhotoThumb } from './PhotoThumb'
 import { TriviaBox } from './TriviaBox'
@@ -52,23 +51,13 @@ interface Props {
 
 const minutes = (s: number | null) => (s ? `${Math.round(s / 60)} min` : '')
 
-/** Cards in play: blocked banner, curses with timers or We did it, then what's been played. */
+/** Cards in play: curses with timers or We did it, then what's been played. The blocked, locked and moving banners live in Round's pinned stack. */
 export function EffectsPanel(props: Props) {
   const { sync, cards, team, canAct, now, config, nameOf } = props
   const live = liveEffects(cards, now)
-  const blocked = questionsBlockedBy(cards)
   const others = [...cards.played].filter((p) => !p.effectId).reverse()
   return (
     <>
-      {blocked.length > 0 && <BlockedBanner effects={blocked} team={team} />}
-      <OtherBlockedBanners cards={cards} team={team} />
-      <LockBanner cards={cards} team={team} now={now} />
-      {cards.moving && (
-        <div className="blocked-banner" role="status">
-          <strong>Hider is moving</strong>
-          <p>Questions wait until they lock in a new bar.</p>
-        </div>
-      )}
       <section className="card">
         <h2>In play</h2>
         {live.length === 0 ? (

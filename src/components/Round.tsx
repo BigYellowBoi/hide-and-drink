@@ -1,4 +1,6 @@
 import { Suspense, useMemo, useState } from 'react'
+import { Pinned } from './BannerStack'
+import { BannerSlot } from './bannerSlot'
 import type { FeatureCollection } from 'geojson'
 import type { LobbyState, StartedRound } from '../lobby/state'
 import { deriveHiding, formatClock, grownZone, hidingPeriodAt, hidingZone, positionAge, roundClock, type HidingZoneConfig } from '../hiding/state'
@@ -153,6 +155,8 @@ export function Round({ sync, lobby, userId, canAct, events, positions, presence
   const overrides = useMemo(() => deriveOverrides(events), [events])
   const [voteErr, setVoteErr] = useState<{ id: string; msg: string } | null>(null)
   const [tab, setTab] = useState<Tab>('map')
+  /** The pinned banner stack's element; banners portal into it (BannerStack). */
+  const [bannerSlot, setBannerSlot] = useState<HTMLDivElement | null>(null)
   const logUnseen = useTimelineUnseen(sync.gameId, log, userId, tab === 'log')
   /** A past question shown on the map from the timeline (its tool, candidates and distances). */
   const [shownId, setShownId] = useState<string | null>(null)
@@ -236,6 +240,9 @@ export function Round({ sync, lobby, userId, canAct, events, positions, presence
 
   return (
     <HiderCountContext.Provider value={hiderCount}>
+      <BannerSlot.Provider value={bannerSlot}>
+      <div className="banner-stack" ref={setBannerSlot} />
+      <Pinned>
       {team === 'hiders' &&
         requests.map((r) => (
           <div key={r.id} className="blocked-banner fix-request" role="status">
@@ -275,6 +282,7 @@ export function Round({ sync, lobby, userId, canAct, events, positions, presence
           </div>
         )
       })}
+      </Pinned>
       {team && <DrinkNotice gameId={sync.gameId} cards={cards} team={team} now={now} />}
       {team && <TeamNotices gameId={sync.gameId} events={events} cards={cards} team={team} userId={userId} now={now} />}
       {team === 'seekers' && <SeekerNotices sync={sync} play={play} cards={cards} now={now} canAct={canAct} />}
@@ -408,6 +416,7 @@ export function Round({ sync, lobby, userId, canAct, events, positions, presence
           </button>
         ))}
       </nav>
+      </BannerSlot.Provider>
     </HiderCountContext.Provider>
   )
 }
@@ -506,24 +515,30 @@ function HiderView({
     [bar, fix],
   )
 
+  const hiderBlocked = questionsBlockedBy(cards)
   const fromBar = fix && bar ? distanceM([fix.lng, fix.lat], [bar.lng, bar.lat]) : null
   return (
     <>
-      {hiding.frozen && (
-        <div className="freeze-banner" role="alert">
-          <strong>Freeze</strong>
-          <p>A seeker is within {formatDistance(zone.freezeRadiusM)} of your bar. Don't move until this clears.</p>
-        </div>
-      )}
+      <Pinned>
+        {hiding.frozen && (
+          <div className="freeze-banner" role="alert">
+            <strong>Freeze</strong>
+            <p>A seeker is within {formatDistance(zone.freezeRadiusM)} of your bar. Don't move until this clears.</p>
+          </div>
+        )}
+        <MoveBanner move={play.move} team="hiders" now={now} />
+        {hiding.moving && !moveRunning(play.move, now) && (
+          <div className="blocked-banner" role="status">
+            <strong>Moving</strong>
+            <p>Pick your new bar on the Map tab. Seekers can't ask until you lock it in.</p>
+          </div>
+        )}
+        <LockBanner cards={cards} team="hiders" now={now} />
+        {/* What the curses block, where the hiders deal with cards (it used to sit in EffectsPanel). */}
+        {(tab === 'hand' || tab === 'effects') && hiderBlocked.length > 0 && <BlockedBanner effects={hiderBlocked} team="hiders" />}
+        {(tab === 'hand' || tab === 'effects') && <OtherBlockedBanners cards={cards} team="hiders" />}
+      </Pinned>
       <DrinkProofs sync={sync} cards={cards} team="hiders" canAct={canAct} />
-      <MoveBanner move={play.move} team="hiders" now={now} />
-      {hiding.moving && !moveRunning(play.move, now) && (
-        <div className="blocked-banner" role="status">
-          <strong>Moving</strong>
-          <p>Pick your new bar on the Map tab. Seekers can't ask until you lock it in.</p>
-        </div>
-      )}
-      <LockBanner cards={cards} team="hiders" now={now} />
       {play.pending && (
         <AnswerSheet
           key={play.pending.id}
@@ -778,17 +793,20 @@ function SeekerView({
 
   return (
     <>
+      <Pinned>
+        {/* On the Effects tab itself there is nothing to open. */}
+        {blocked.length > 0 && <BlockedBanner effects={blocked} team="seekers" onOpen={tab !== 'effects' ? goEffects : undefined} />}
+        <OtherBlockedBanners cards={cards} team="seekers" onOpen={tab !== 'effects' ? goEffects : undefined} />
+        <LockBanner cards={cards} team="seekers" now={now} />
+        <MoveBanner move={play.move} team="seekers" now={now} />
+        {cards.moving && !frozen && (
+          <div className="blocked-banner" role="status">
+            <strong>Hider is moving</strong>
+            <p>Stay put: questions open once they lock in a new bar.</p>
+          </div>
+        )}
+      </Pinned>
       <DrinkProofs sync={sync} cards={cards} team="seekers" canAct={canAct} />
-      {blocked.length > 0 && tab !== 'effects' && <BlockedBanner effects={blocked} team="seekers" onOpen={goEffects} />}
-      {tab !== 'effects' && <OtherBlockedBanners cards={cards} team="seekers" onOpen={goEffects} />}
-      {tab !== 'effects' && <LockBanner cards={cards} team="seekers" now={now} />}
-      <MoveBanner move={play.move} team="seekers" now={now} />
-      {cards.moving && !frozen && tab !== 'effects' && (
-        <div className="blocked-banner" role="status">
-          <strong>Hider is moving</strong>
-          <p>Stay put: questions open once they lock in a new bar.</p>
-        </div>
-      )}
       {pending && (
         <section className="card waiting">
           <div>
