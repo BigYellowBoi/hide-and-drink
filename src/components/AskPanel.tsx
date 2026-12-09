@@ -18,6 +18,7 @@ import { LazyGameMap } from './lazyMap'
 
 interface Props {
   sync: GameSync
+  /** Game and round: keys this phone's saved thermometer start. */
   gameId: string
   city: string
   playArea: AreaCollection | null
@@ -171,6 +172,8 @@ export function AskPanel({
               : {}) }
       await sync.action('ask_question', { p_type: type, p_option_id: option.id, p_params: params })
       if (type === 'thermometer') saveStart(null)
+      // A tapped point was for this question: the next one goes from where the phone is.
+      setTapped(null)
       setSent(true)
       setTimeout(() => setSent(false), 3000)
     } catch (e) {

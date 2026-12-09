@@ -309,23 +309,33 @@ function useDeckDraft(props: DeckProps | undefined, cards: LibraryCard[], onErro
   const caughtUp = draft !== null && !saving && same(draft.deck, server)
   if (caughtUp) setDraft(null)
 
+  // One save at a time: set_deck has no freshness check, so two in flight (a retried one
+  // landing after a newer one) could leave the older deck on the server.
+  const inFlight = useRef(false)
   const flush = async () => {
     timer.current = null
+    if (inFlight.current) return
     const d = latest.current
     const save = onSave.current
     if (!d || !save) return
+    inFlight.current = true
     setSaving(true)
+    let failed = false
     try {
       await save(d.deck)
     } catch (e) {
+      failed = true
       onError(describeError(e))
       if (latest.current === d) {
         setDraft(null)
         latest.current = null
       }
     } finally {
+      inFlight.current = false
       setSaving(false)
     }
+    // Taps made while that save was out: send the newest deck now.
+    if (!failed && latest.current && latest.current !== d && !timer.current) void flushRef.current()
   }
   const flushRef = useRef(flush)
   useEffect(() => {

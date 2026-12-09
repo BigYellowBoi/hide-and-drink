@@ -31,6 +31,7 @@ const MESSAGES: Record<string, string> = {
   players_without_team: 'Everyone needs a team.',
   needs_both_teams: 'Need at least one hider and one seeker.',
   play_area_required: 'Choose a play area.',
+  unsaved_settings: 'You changed settings without saving. Save them (Game settings) or undo the changes.',
   hiding_period_required: 'Set the hiding period (in Hiding settings).',
   invalid_push_subscription: 'This browser gave an unusable alert subscription. Try again.',
   not_live: 'Not connected. Wait for the live dot.',

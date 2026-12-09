@@ -22,6 +22,8 @@ class FakeServer implements SyncTransport {
   storedPositions: SeekerPosition[] = []
   fetchCount = 0
   failFetch = false
+  /** The next fetch never answers (a stalled request). */
+  hangFetch = false
   serverOffset = 5000
   calls: Array<{ fn: string; args: Record<string, unknown> }> = []
   nextResults: ActionResult[] = []
@@ -40,6 +42,10 @@ class FakeServer implements SyncTransport {
   }
   async fetchEvents(_gameId: string, after: number) {
     this.fetchCount++
+    if (this.hangFetch) {
+      this.hangFetch = false
+      return new Promise<GameEvent[]>(() => {})
+    }
     if (this.failFetch) throw new Error('network')
     return this.log.filter((e) => e.seq > after && this.visible(e.visibility))
   }
@@ -113,6 +119,22 @@ afterEach(() => {
 })
 
 describe('GameSync', () => {
+  it('a fetch that never answers times out and is retried, so the phone goes live again', async () => {
+    const server = new FakeServer()
+    const sync = await started(server)
+    server.hangFetch = true
+    server.append('while_stalled')
+    void sync.resync()
+    await flush()
+    expect(sync.getSnapshot().canAct).toBe(false)
+    await vi.advanceTimersByTimeAsync(15_000 + 2_000 + 100)
+    const snap = sync.getSnapshot()
+    expect(snap.status).toBe('live')
+    expect(snap.canAct).toBe(true)
+    expect(snap.events.map((e) => e.type)).toContain('while_stalled')
+    sync.stop()
+  })
+
   it('joins the game and team topics, catches up, then goes live', async () => {
     const server = new FakeServer()
     server.append('game_created')

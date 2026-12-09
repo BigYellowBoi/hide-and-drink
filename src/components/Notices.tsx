@@ -14,17 +14,20 @@ const SHOW_MS = 10 * 60_000
 
 const seenKey = (gameId: string) => `hd.noticesSeen.${gameId}`
 
+function readSeen(gameId: string): string[] {
+  try {
+    const v: unknown = JSON.parse(readLocal(seenKey(gameId)) ?? '[]')
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 function useSeen(gameId: string): [string[], (id: string) => void] {
-  const [seen, setSeen] = useState<string[]>(() => {
-    try {
-      const v: unknown = JSON.parse(readLocal(seenKey(gameId)) ?? '[]')
-      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
-    } catch {
-      return []
-    }
-  })
+  const [seen, setSeen] = useState<string[]>(() => readSeen(gameId))
   const done = (id: string) => {
-    const next = [...seen, id].slice(-100)
+    // Seekers mount two of these on one key: merge with what's stored, never overwrite it.
+    const next = [...new Set([...readSeen(gameId), ...seen, id])].slice(-200)
     setSeen(next)
     writeLocal(seenKey(gameId), JSON.stringify(next))
   }
@@ -54,6 +57,7 @@ export function SeekerNotices({
     (q) =>
       q.answeredAt !== null &&
       q.closedBy !== 'void' &&
+      q.closedBy !== 'round_over' &&
       (q.answer !== null || q.closedBy !== null) &&
       now - q.answeredAt < SHOW_MS &&
       !seen.includes(`a:${q.id}:${q.answeredAt}`),
@@ -62,7 +66,8 @@ export function SeekerNotices({
     if (p.card.category !== 'curse' || now - p.playedAt >= SHOW_MS || seen.includes(`c:${p.instanceId}`)) return false
     if (drinkTeams(p).length > 0) return false
     const effect = p.effectId ? cards.effects.find((e) => e.id === p.effectId) : null
-    return effect?.status !== 'awaiting_seekers'
+    // Curses the seekers confirm first ("does it apply?") already had their own box.
+    return effect?.status !== 'awaiting_seekers' && !effect?.seekerConfirm
   })
   if (!answers.length && !curses.length) return null
   return (

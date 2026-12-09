@@ -72,6 +72,7 @@ This is the audit of `supabase/migrations/` (up to `20261219090100_rounds_scorin
 | `proof_due` (curse evidence photo) | `play_card` for `params.proof` = photo curses | `waive_proof`, `clear_effect` |
 | `proof_due` with `kind` setup (hiders' first photo/video) | `play_card`/`check_curse` for curses with `params.hider_proof` | `waive_proof`, `clear_effect` |
 | `freeze_changed` | `_update_freeze` on every seeker position and bar change | `freeze` (forced value wins until set back to automatic) |
+| Seeker position ignored (`ok: false`, `implausible_position`): further from their last one than 300 m + 40 m/s allows, outside playtest mode (`20261229090000_audit_fixes.sql`) | `report_position` | none needed: the next real fix within reach counts; `freeze` forces the alert meanwhile |
 | `bar_chosen` `late` flag | `choose_bar` after the hiding period | `set_bar` (relocks with `late` false) |
 | `question_answered` `late` flag | `answer_question` after the deadline | `set_answer` (edit), `cancel_penalty` |
 | Answer reward size (modifiers multiply draw and pick) | `answer_question` | `draw_cards`, `give_card`, `remove_card` |
@@ -86,7 +87,7 @@ This is the audit of `supabase/migrations/` (up to `20261219090100_rounds_scorin
 | Move period: `move_started` (old bar to everyone), seekers frozen (`hider_moving`), hide timer paused (`_move_paused_s`) | `play_card` move with `params.duration_s` | `cancel_move` or `set_bar` (end it early); `adjust_score` (pause length) |
 | `hand_discarded` (hider-only, Move with `params.discard_hand`) | `play_card` move | `give_card` (put cards back) |
 | Hider count's amount (`card_count_set`: floor(count / `per`) drinks, or Beer Bonus's extra cards on the next draw) | `set_card_count` | `add_penalty` / `cancel_drink` (drinks), `draw_cards` / `remove_card` (cards), `clear_effect` |
-| Minefield goes off: the mined question closed as a veto, the curse blocks questions (`mine_triggered`) | `ask_question` | `reopen_question` (back to pending), `set_blocking` or `clear_effect`, `ask_question` override |
+| Minefield goes off: the mined question closed as a veto, the curse blocks questions (`mine_triggered`) | `ask_question`, or a Randomize that lands on it (`play_card`, payload `randomized`) | `reopen_question` (back to pending), `set_blocking` or `clear_effect`, `ask_question` override |
 | Happy Hour's drink per question (`drink_due`) | `ask_question` while a `params.drink_per_question` curse runs | `cancel_drink`, `waive_proof`; `timer` effect end, `clear_effect` |
 | Plagued World spots (`plague_spot`, from `here`/`center`/`end` or the last reported position) | `ask_question` while a `params.plague_radius_m` curse runs | `timer` effect end or `clear_effect` (all spots go), `ask_question` override |
 | Prosperous Home zone growth (bar circle and freeze radius × `params.zone_radius_multiplier`) | `play_card`, `_update_freeze` | `freeze` (forced value wins until set back to automatic) |

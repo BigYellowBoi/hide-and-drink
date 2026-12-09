@@ -191,7 +191,16 @@ function GameScreen({
 }
 
 export default function App() {
-  const [gameId, setGameId] = useState<string | null>(() => readLocal(GAME_KEY))
+  const [gameId, setGameId] = useState<string | null>(() => {
+    // A join link for another game than the one this phone remembers (last week's, a closed
+    // lobby): go to Home with the link's code, not back into the old game.
+    const link = new URLSearchParams(window.location.search).get('join')?.toUpperCase().trim()
+    if (link && /^[A-HJ-NP-Z]{4}$/.test(link) && link !== readLocal(LAST_CODE_KEY)) {
+      writeLocal(GAME_KEY, null)
+      return null
+    }
+    return readLocal(GAME_KEY)
+  })
   const [settings, setSettings] = useState(false)
   /** A past game's replay, opened from Home or the final screen. */
   const [replay, setReplay] = useState<string | null>(null)

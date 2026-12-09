@@ -26,7 +26,12 @@ export function teamNotices(events: readonly GameEvent[], cards: CardsState, tea
   const out: Notice[] = []
   const effectName = (id: unknown) => cards.effects.find((e) => e.id === id)?.card.name ?? 'Curse'
   const effectCard = (id: unknown) => cards.effects.find((e) => e.id === id)?.card ?? null
-  for (const e of events) {
+  // This round only: teams swap between rounds, so older events were the other side's news.
+  let from = 0
+  events.forEach((e, i) => {
+    if (e.type === 'game_started') from = i
+  })
+  for (const e of events.slice(from)) {
     const p = e.payload
     if (!isObject(p) || p.override_id !== undefined) continue
     if (userId && e.actor_id === userId) continue
@@ -36,7 +41,8 @@ export function teamNotices(events: readonly GameEvent[], cards: CardsState, tea
 
     switch (e.type) {
       case 'effect_cleared': {
-        if (team !== 'seekers') break
+        // Self-cleared curses (Rewind) were cleared by a seeker, not confirmed by the hiders.
+        if (team !== 'seekers' || p.self_cleared === true) break
         const card = effectCard(p.effect_id)
         const judge = card ? judgeOf(card) : null
         add(
