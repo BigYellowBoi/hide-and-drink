@@ -166,7 +166,8 @@ export interface DrinkProof {
   /** The played card it is for (cast cost, card drinks, curse evidence), when known. */
   instanceId: string | null
   /** Closed by the host without a photo: not owed, or drunk without proof. */
-  resolution: 'cancelled' | 'waived' | null
+  /** cancelled/waived by a host fix; round_over: still owed when the round stopped (no toast). */
+  resolution: 'cancelled' | 'waived' | 'round_over' | null
   /** A first step the hiders may skip (params.hider_proof_optional): nothing waits for it. */
   optional: boolean
   /** Server time the photo came in or the host closed it, for the "done" toast. */
@@ -702,6 +703,11 @@ export function applyCardEvent(state: CardsState, e: GameEvent): CardsState {
       if (!proof || proof.kind !== 'drink') return next
       const who = proof.team === 'hiders' ? 'Hiders' : 'Seekers'
       return log({ kind: 'override', text: `${who}: ${proof.label} ${resolution === 'cancelled' ? 'cancelled' : 'done, no photo needed'}` }, next)
+    }
+    case 'drinks_closed': {
+      // The round stopped with these still owed: closed quietly (doneAt stays null, so no toast).
+      const ids = new Set(Array.isArray(p.proof_ids) ? p.proof_ids.map(String) : [])
+      return { ...state, proofs: state.proofs.map((x) => (ids.has(x.id) && !proofDone(x) ? { ...x, resolution: 'round_over' } : x)) }
     }
     case 'card_given': {
       const card = parseCard(p.card)

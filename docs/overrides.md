@@ -10,7 +10,7 @@ This is the audit of `supabase/migrations/` (up to `20261219090100_rounds_scorin
 - **Who:** the host, for every kind. Any hider, for the hider-only kinds (below). A seeker who isn't host: none (`host_only`).
 - **Reason:** required, 1 to 120 characters (`invalid_reason`). Shown to everyone.
 - **Record:** a public `override` event with `override_id`, `kind`, `reason`, `by`, `summary` (one line) and `private`. It's a "Host fix" row in the timeline.
-- **Hider-only kinds** (`set_bar`, `give_card`, `remove_card`, `draw_cards`, `reshuffle`, `move_player` onto the hiders):
+- **Hider-only kinds** (`set_bar`, `give_card`, `remove_card`, `draw_cards`, `reshuffle`, `move_player` onto the hiders, `cancel_drink`/`waive_proof` on a hiders-only drink such as a hidden card's cast cost; `20261230090000_override_fixes.sql`):
   - A hider does them directly.
   - A seeker host only files a request: public `override_requested` with the kind and reason, no details. The hiders get a banner. A hider carries it out by calling `host_override` with `request_id` and picks the details. Or they decline it (kind `decline`; the host can withdraw their own request the same way).
   - The public `override` event then says only what kind of thing changed (for example "Changed the hider's bar") with empty `params`. The details go in a hiders-only `override_detail` event. Leak test: `supabase/tests/24_host_overrides.test.sql`.
@@ -57,6 +57,7 @@ This is the audit of `supabase/migrations/` (up to `20261219090100_rounds_scorin
 | `draw_cards` (hider-only) | `count`, `pick` | Deals a draw from the pile | `cards_drawn` (hiders) |
 | `reshuffle` (hider-only) | none | Discards back into the pile, shuffled | `deck_reshuffled` (hiders) |
 | `move_player` | `user_id`, `team` | Mid-game team change. Onto the hiders is hider-only (needs a hider) | `team_changed` |
+| `remove_player` | `user_id` | Take a player out mid-game or between rounds (e.g. the old record of someone who rejoined). Not the host (`cannot_remove_host`), not the last on a team during a round (`last_on_team`); scores keep their name; undo restores them | `player_removed` |
 | `set_host` | `user_id` | Reassigns the host | `host_changed` |
 | `adjust_score` | `round` (default: the latest scored), `seconds` (non-zero, ±86400) | Adds or takes away hide time for a scored round (`game_rounds.adjust_s`). Host only, public; also between rounds | `score_adjusted` |
 | `redo_round` | none | The round running (stopped now) or just found doesn't count (`voided`): back to between rounds with that round's teams, whose hiders start it again. Host only; also between rounds. Can't be undone (undo needs a round running): start it again or `adjust_score` | `team_changed`, `round_redone` |
@@ -99,6 +100,7 @@ This is the audit of `supabase/migrations/` (up to `20261219090100_rounds_scorin
 | Auto-end after 24 h with no events (`game_ended` reason `inactive`, no actor, no push) | `end_stale_games` (keep-alive job, every new game) | none: nothing happened for a day; start a new game |
 | Abandoned or test game deleted (no scored round or answered question, or `dev_mode`; never one with media) when idle 24 h, running or ended; left out of Past games, except playtest games until then (tagged with when they go) | `end_stale_games` (`_game_worth_keeping`) | none: nothing worth keeping happened in it |
 | `venues_revealed` | trigger when the round ends or changes | none needed: reveals only after the round |
+| `drinks_closed` | trigger when the round ends or changes (`20261230090100_close_drinks_at_round_end.sql`): a drink or proof still owed is closed as `round_over`, one event per audience | `add_penalty` in the next round if it should still be drunk |
 | `questions_closed` | trigger when the round ends or changes (`20261228090000_close_questions_at_round_end.sql`): an open question is closed as `round_over` | none needed: only after the round; the next round asks afresh |
 | `dice_rolled`, `wheel_spun` results | server random | not game state; roll again, or `add_penalty` / `clear_effect` as agreed |
 | `trivia_*` marks; a set short of `params.need_right` thrown out (`trivia_marked.reset`) | hider marks | `clear_effect` (Fix something), `reinstate_effect`; `force_clear_trivia` (host, no button any more) |

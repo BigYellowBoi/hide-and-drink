@@ -18,10 +18,12 @@ export function PushToggle({ transport }: { transport: SyncTransport }) {
     if (support !== 'ok' || Notification.permission === 'denied') return
     let live = true
     currentSubscription()
-      .then((sub) => {
+      .then(async (sub) => {
         if (!live) return
         setState(sub ? 'on' : 'off')
-        if (sub) void refreshPush(transport).catch(() => {})
+        // Saves it again, or brings back one the browser dropped while alerts were on.
+        const on = await refreshPush(transport).catch(() => !!sub)
+        if (live) setState(on ? 'on' : 'off')
       })
       .catch(() => live && setState('off'))
     return () => {

@@ -161,6 +161,7 @@ const MESSAGES: Record<string, string> = {
   effect_active: 'That curse is still in force.',
   not_moving: 'The hider is not moving.',
   same_team: 'They are already on that team.',
+  last_on_team: 'They are the last one on their team: move someone over first.',
   already_host: 'They are already the host.',
   override_not_found: 'That fix is not in this game.',
   already_undone: 'That fix has already been undone.',

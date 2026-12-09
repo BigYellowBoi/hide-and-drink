@@ -80,19 +80,43 @@ async function save(transport: SyncTransport, sub: PushSubscription): Promise<vo
   if (!res.ok) throw new Error(res.code)
 }
 
+/** This phone's choice: alerts on. Kept so a subscription the browser dropped comes back. */
+const WANTED_KEY = 'hd.pushWanted'
+const setWanted = (on: boolean) => {
+  try {
+    if (on) localStorage.setItem(WANTED_KEY, '1')
+    else localStorage.removeItem(WANTED_KEY)
+  } catch {
+    // private mode: no memory, nothing to restore
+  }
+}
+const wanted = () => {
+  try {
+    return localStorage.getItem(WANTED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+async function subscribe(reg: ServiceWorkerRegistration): Promise<PushSubscription> {
+  return (
+    (await reg.pushManager.getSubscription()) ??
+    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) }))
+  )
+}
+
 /** Ask for permission (needs a tap), subscribe and save. Returns false if refused. */
 export async function enablePush(transport: SyncTransport): Promise<boolean> {
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') return false
-  const reg = await registration()
-  const sub =
-    (await reg.pushManager.getSubscription()) ??
-    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) }))
+  const sub = await subscribe(await registration())
   await save(transport, sub)
+  setWanted(true)
   return true
 }
 
 export async function disablePush(transport: SyncTransport): Promise<void> {
+  setWanted(false)
   const sub = await currentSubscription()
   if (!sub) return
   await transport.call('delete_push_subscription', { p_endpoint: sub.endpoint }).catch(() => {})
@@ -100,11 +124,19 @@ export async function disablePush(transport: SyncTransport): Promise<void> {
 }
 
 /**
- * Save an existing subscription again (on app start): the browser may have rotated it, and
- * a new anonymous sign-in on this phone needs it under the new user.
+ * Save the subscription again (on app start): the browser may have rotated it, and a new
+ * anonymous sign-in on this phone needs it under the new user. If alerts were turned on here
+ * but the browser dropped the subscription (iPhones do after pushes that showed nothing),
+ * subscribe again: permission is already granted, so no prompt. Returns whether it's on.
  */
-export async function refreshPush(transport: SyncTransport): Promise<void> {
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
-  const sub = await currentSubscription()
-  if (sub) await save(transport, sub)
+export async function refreshPush(transport: SyncTransport): Promise<boolean> {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false
+  if (pushSupport(currentPushEnv()) !== 'ok') return false
+  const reg = await registration()
+  let sub = await reg.pushManager.getSubscription()
+  if (!sub && wanted()) sub = await subscribe(reg)
+  if (!sub) return false
+  setWanted(true)
+  await save(transport, sub)
+  return true
 }

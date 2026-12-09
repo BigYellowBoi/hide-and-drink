@@ -167,7 +167,7 @@ describe('reducers', () => {
 
 describe('catalogue', () => {
   it('offers every override kind the server accepts, and only those', () => {
-    const sql = readFileSync('supabase/migrations/20261213090000_host_overrides.sql', 'utf8')
+    const sql = readFileSync('supabase/migrations/20261230090000_override_fixes.sql', 'utf8')
     const list = sql.match(/if v_kind is null or v_kind not in \(([\s\S]*?)\) then/)![1]
     const kinds = [...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort()
     const round = readFileSync('supabase/migrations/20261219090100_rounds_scoring.sql', 'utf8')
@@ -181,7 +181,7 @@ describe('catalogue', () => {
     expect(availableOverrides(false, false, true).map((o) => o.kind)).toEqual(['undo'])
     expect(availableOverrides(false, false, false)).toEqual([])
     expect(availableOverrides(true, false, true)).toHaveLength(OVERRIDES.length)
-    expect(availableOverrides(true, true, true, true).map((o) => o.kind)).toEqual(['adjust_score', 'redo_round'])
+    expect(availableOverrides(true, true, true, true).map((o) => o.kind)).toEqual(['remove_player', 'adjust_score', 'redo_round'])
     expect(availableOverrides(false, true, true, true)).toEqual([])
   })
 
