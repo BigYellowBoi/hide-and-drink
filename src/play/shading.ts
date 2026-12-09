@@ -29,7 +29,7 @@ import {
 } from './features'
 import { candidatesOf, NULL_ANSWER, radarParams, thermometerParams, type Question } from './state'
 import type { MovePeriod } from '../hiding/move'
-import type { BBox, Point } from 'geojson'
+import type { BBox } from 'geojson'
 
 /** City pack context for questions about features (matching, tentacles, bonus count rules). */
 export interface PackContext {
@@ -91,15 +91,11 @@ export function constraintOf(q: Question, ctx?: PackContext): Constraint | null 
       const cell = nearestRegion(pts, a, expandBoxAround(p.center, 2 * r + 500))
       return { keep: cell ? keepIn(c, cell) : c }
     }
-    case 'bonus': {
-      const rule = p.count
-      if (!ctx || !isCountRule(rule) || (a !== 'yes' && a !== 'no')) return null
-      const venues = ctx.layer(rule.layer)
-      const zones = venues
-        .filter((v) => v.geometry?.type === 'Point' && qualifies(rule, v, venues) === (a === 'yes'))
-        .map((v) => radarCircle((v.geometry as Point).coordinates as LngLat, ctx.barRadiusM))
-      return { keep: unionAll(zones) }
-    }
+    case 'bonus':
+      // Never auto-shaded: venues the hiders add with "Not listed?" are unknown to
+      // seekers until the round ends, so a count rule could rule out the real bar.
+      // Seekers can still shade by hand.
+      return null
   }
   const r = radarParams(q)
   if (r && (q.answer === 'yes' || q.answer === 'no')) {
