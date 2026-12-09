@@ -278,6 +278,8 @@ export function FixSomething({ sync, lobby, play, cards, overrides, userId, team
             <Pick label="To" value={String(params.team ?? '')} options={[{ value: 'hiders', label: 'Hiders' }, { value: 'seekers', label: 'Seekers' }]} onChange={(v) => set('team', v)} />
           </>
         )
+      case 'remove_player':
+        return <Pick label="Player" value={String(params.user_id ?? '')} options={players.filter((p) => p.value !== lobby.hostId)} onChange={(v) => set('user_id', v)} />
       case 'set_host':
         return <Pick label="New host" value={String(params.user_id ?? '')} options={players.filter((p) => p.value !== lobby.hostId)} onChange={(v) => set('user_id', v)} />
       case 'give_card':

@@ -80,7 +80,7 @@ Utilities: `params.utility` = `dice` (with `params.dice` count) or `wheel` (`par
 ## 6. Questions
 
 - Stored as data per city (`data/questions.json`): type, prompt, options, hider reward (draw/pick), deadline override.
-- Types with auto-shading: radar, thermometer, measuring, matching, tentacles. Manual: photos, bonus (except "3+ bars within 50 m").
+- Types with auto-shading: radar, thermometer, measuring, matching, tentacles. Manual: photos, bonus (count questions such as "3+ bars within 50 m" too: hider-added bars are unknown to seekers, so the app only suggests the hider's answer).
 - Suggested answer = computed from the hider's chosen bar (or GPS within the circle); flag when the answer differs across the 100 m circle.
 - "Custom" distance options let seekers type a value. Tentacles allow a "none in range" answer.
 - Manual shading (fallback for every answer, auto-shaded or not): seekers pick (suburbs, council areas, the question's circle) or draw an area and say whether the hider is inside it, outside it, or that the answer rules nothing out. `set_question_shading` stores it on the question and logs a public `question_shading_set`; every phone then shades that answer from it instead of the app's computation. Back to the app's shading at any time.

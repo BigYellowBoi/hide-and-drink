@@ -151,7 +151,13 @@ export function Round({ sync, lobby, userId, canAct, events, positions, presence
   // Prosperous Home grows the bar circle and the freeze radius (the server's freeze does the same).
   const growth = zoneMultiplier(cards)
   const zone = useMemo(() => grownZone(hidingZone(lobby.config), growth), [lobby.config, growth])
-  const log = useMemo(() => [...play.log, ...cards.log].sort((a, b) => a.seq - b.seq), [play.log, cards.log])
+  // This round only: earlier rounds' entries belong to other teams' views and would show
+  // times against this round's clock (the replay shows every round).
+  const roundFrom = useMemo(() => events.reduce((n, e) => (e.type === 'game_started' ? e.seq : n), 0), [events])
+  const log = useMemo(
+    () => [...play.log, ...cards.log].filter((l) => l.seq >= roundFrom).sort((a, b) => a.seq - b.seq),
+    [play.log, cards.log, roundFrom],
+  )
   const overrides = useMemo(() => deriveOverrides(events), [events])
   const [voteErr, setVoteErr] = useState<{ id: string; msg: string } | null>(null)
   const [tab, setTab] = useState<Tab>('map')
@@ -887,7 +893,8 @@ function SeekerView({
       {tab === 'ask' && (
         <AskPanel
           sync={sync}
-          gameId={sync.gameId}
+          // Per round: a thermometer start marked in one round is no use in the next.
+          gameId={`${sync.gameId}.${started.round}`}
           city={lobby.city}
           playArea={started.playArea}
           ruled={ruled}

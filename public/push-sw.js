@@ -1,6 +1,8 @@
 /* Push alerts in the service worker (imported by the generated sw.js, see vite.config.ts).
  * The payload is { title, body, tag, game_id } from supabase/functions/send-push.
- * While the app is open and on screen it already shows everything live, so no alert then. */
+ * Every push shows a notification: iPhones (and Chrome) cancel the subscription after pushes
+ * that show nothing. While the app is open and on screen it already shows everything live, so
+ * then the notification is silent and closed again straight away. */
 
 self.addEventListener('push', (event) => {
   let data = {}
@@ -9,19 +11,25 @@ self.addEventListener('push', (event) => {
   } catch {
     data = { title: 'Hide + Drink', body: event.data ? event.data.text() : '' }
   }
+  const base = self.registration.scope
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
-      if (windows.some((w) => w.visibilityState === 'visible' && w.focused)) return
-      const base = self.registration.scope
-      return self.registration.showNotification(data.title || 'Hide + Drink', {
+      const onScreen = windows.some((w) => w.visibilityState === 'visible' && w.focused)
+      const shown = self.registration.showNotification(data.title || 'Hide + Drink', {
         body: data.body || '',
-        tag: data.tag,
-        renotify: !!data.tag,
+        // On screen: quiet, and closed again at once (the app already shows it live).
+        tag: onScreen ? 'hd-quiet' : data.tag,
+        renotify: !onScreen && !!data.tag,
+        silent: onScreen,
         icon: base + 'pwa-192.png',
         badge: base + 'mark.svg',
-        vibrate: [200, 100, 200],
+        vibrate: onScreen ? undefined : [200, 100, 200],
         data: { url: base },
       })
+      if (!onScreen) return shown
+      return shown
+        .then(() => self.registration.getNotifications({ tag: 'hd-quiet' }))
+        .then((list) => list.forEach((n) => n.close()))
     }),
   )
 })

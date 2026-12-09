@@ -53,6 +53,16 @@ describe('teamNotices', () => {
     expect(n[2].body).toBe('Banned: Radar 1 km.')
   })
 
+  it("a new round starts clean: last round's news was the other team's", () => {
+    const next = [...events, ev('round_ended', { round: 1 }), ev('game_started', { round: 2, deck: [sculling, bridge], hand_limit: 4 })]
+    expect(teamNotices(next, deriveCards(next), 'seekers', 'seeker')).toEqual([])
+  })
+
+  it("a curse the seekers cleared themselves (Rewind) isn't the hiders' verdict", () => {
+    const own = [...events, ev('effect_cleared', { round: 1, effect_id: 'e1', self_cleared: true }, 'all', 'seeker2')]
+    expect(teamNotices(own, deriveCards(own), 'seekers', 'seeker').map((x) => x.title)).not.toContain('SCULLING is cleared')
+  })
+
   it('hiders hear vetoes and dice, never their own moves', () => {
     const n = teamNotices(events, cards, 'hiders', 'hider')
     expect(n.map((x) => x.eyebrow)).toEqual(['Seekers vetoed a curse', 'Dice rolled'])

@@ -219,10 +219,9 @@ describe('shade (stage 2 types)', () => {
     expect(inside(r, [153.019, -27.519])).toBe(false) // 2.3 km from East Park
   })
 
-  it('bonus count rule: keeps circles around matching bars', () => {
-    const r = remaining(bars50('yes'))
-    expect(inside(r, [153.0001, -27.5001])).toBe(true)
-    expect(inside(r, [153.015, -27.485])).toBe(false)
+  it('bonus count rule: never auto-shaded (hider-added bars are unknown to seekers)', () => {
+    const s = shade(playArea, [bars50('yes'), bars50('no')], ctx)
+    expect(s.ruledOut.features).toHaveLength(0)
   })
 
   it('combines answers with each other', () => {

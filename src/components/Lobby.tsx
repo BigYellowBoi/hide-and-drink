@@ -47,7 +47,9 @@ export function Lobby({ sync, transport, lobby, userId, canAct, presence }: Prop
 
   const isHost = userId !== null && userId === lobby.hostId
   const me = lobby.players.find((p) => p.userId === userId)
-  const blockers = startBlockers(lobby)
+  /** The host has setting edits not saved yet: starting would drop them. */
+  const [unsaved, setUnsaved] = useState(false)
+  const blockers = [...startBlockers(lobby), ...(unsaved ? ['unsaved_settings'] : [])]
   const disabled = busy || !canAct
 
   // Disarm after a few seconds (iOS doesn't blur buttons, so onBlur alone isn't enough).
@@ -313,6 +315,7 @@ export function Lobby({ sync, transport, lobby, userId, canAct, presence }: Prop
           editable={isHost}
           busy={disabled}
           onSave={(config) => run(() => sync.action('update_config', { p_config: config }))}
+          onDirty={setUnsaved}
         />
       </details>
 

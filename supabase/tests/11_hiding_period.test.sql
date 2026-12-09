@@ -226,7 +226,12 @@ select throws_ok(
   'P0001', 'invalid_position', 'out-of-range coordinates are refused'
 );
 
--- Amy walks 1 km away: freeze clears.
+-- Amy walks 1 km away (a minute later: a seeker can't teleport): freeze clears.
+reset role;
+update public.seeker_positions set reported_at = now() - interval '1 minute'
+ where user_id = '22222222-2222-2222-2222-222222222222';
+set local role authenticated;
+select pg_temp.as_user('22222222-2222-2222-2222-222222222222');
 select set_config('test.seq', pg_temp.last_seq()::text, true);
 select public.report_position(current_setting('test.game_id')::uuid,
   (select st_x(geom) + 0.01 from public.map_features where city = 'brisbane' and layer = 'venues' and feature_id = current_setting('test.bar')),
@@ -248,7 +253,12 @@ select public.report_position(current_setting('test.game_id')::uuid,
   10);
 select is(pg_temp.last_seq(), current_setting('test.seq')::bigint + 1, 'no event when the freeze state is unchanged');
 
--- 99 m away: still within the 100 m radius.
+-- 99 m away (walked back): still within the 100 m radius.
+reset role;
+update public.seeker_positions set reported_at = now() - interval '1 minute'
+ where user_id = '22222222-2222-2222-2222-222222222222';
+set local role authenticated;
+select pg_temp.as_user('22222222-2222-2222-2222-222222222222');
 select public.report_position(current_setting('test.game_id')::uuid,
   (select st_x(geom) from public.map_features where city = 'brisbane' and layer = 'venues' and feature_id = current_setting('test.bar')),
   (select st_y(geom) + 99.0 / 111320 from public.map_features where city = 'brisbane' and layer = 'venues' and feature_id = current_setting('test.bar')),

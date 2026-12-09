@@ -338,16 +338,18 @@ def edit_ids(entries, layer: str = "venues") -> frozenset[str]:
 def edit_layers(edits: dict) -> set[str]:
     """Every layer an edit names."""
     return {e.get("layer", "venues") if isinstance(e, dict) else "venues"
-            for k in ("add", "include", "exclude") for e in edits.get(k) or []}
+            for k in ("add", "include", "exclude", "rename") for e in edits.get(k) or []}
 
 
 def apply_venue_edits(features: list[dict], edits: dict, area, prepared, layer: str = "venues") -> list[dict]:
-    """Edits for one point layer: drop `exclude` ids, append `add` entries (manual points)."""
+    """Edits for one point layer: drop `exclude` ids, fix names (`rename`: {id, name}), append `add`
+    entries (manual points)."""
     excluded = edit_ids(edits.get("exclude"), layer)
-    clash = excluded & edit_ids(edits.get("include"), layer)
+    clash = excluded & (edit_ids(edits.get("include"), layer) | edit_ids(edits.get("rename"), layer))
     if clash:
-        raise ValueError(f"{layer} ids both included and excluded: {sorted(clash)}")
-    out = [f for f in features if f["id"] not in excluded]
+        raise ValueError(f"{layer} ids both kept and excluded: {sorted(clash)}")
+    names = {e["id"]: e["name"] for e in edits.get("rename") or [] if e.get("layer", "venues") == layer}
+    out = [{**f, "name": names[f["id"]]} if f["id"] in names else f for f in features if f["id"] not in excluded]
     for add in edits.get("add", []):
         if add.get("layer", "venues") != layer:
             continue
@@ -374,7 +376,7 @@ def apply_venue_edits(features: list[dict], edits: dict, area, prepared, layer: 
 def unmatched_edits(features: list[dict], edits: dict, layer: str = "venues") -> dict[str, list[str]]:
     """Include/exclude ids that matched nothing in this build: gone from OSM, or outside the pack."""
     seen = {f["id"] for f in features}
-    return {k: sorted(edit_ids(edits.get(k), layer) - seen) for k in ("include", "exclude")
+    return {k: sorted(edit_ids(edits.get(k), layer) - seen) for k in ("include", "exclude", "rename")
             if edit_ids(edits.get(k), layer) - seen}
 
 

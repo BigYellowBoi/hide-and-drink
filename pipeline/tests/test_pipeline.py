@@ -114,6 +114,15 @@ def test_include_keeps_untagged_venues_and_clashes_fail():
         osm.apply_venue_edits([], {"include": ["osm:node/7"], "exclude": [{"id": "osm:node/7"}]}, SQUARE, None)
 
 
+def test_rename_fixes_names_and_clashes_with_exclude():
+    feats = [{"id": "osm:node/1", "layer": "venues", "name": "Brewig", "geometry": Point(0.5, 0.5), "props": {}}]
+    out = osm.apply_venue_edits(feats, {"rename": [{"id": "osm:node/1", "name": "Brewing"}]}, SQUARE, prep(SQUARE))
+    assert out[0]["name"] == "Brewing" and feats[0]["name"] == "Brewig"
+    with pytest.raises(ValueError):
+        osm.apply_venue_edits(feats, {"rename": [{"id": "osm:node/1", "name": "x"}], "exclude": ["osm:node/1"]},
+                              SQUARE, None)
+
+
 def test_unmatched_edits_are_reported():
     feats = [{"id": "osm:node/1"}]
     edits = {"include": ["osm:node/1", {"id": "osm:node/2", "note": "x"}], "exclude": ["osm:node/3"]}

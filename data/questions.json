@@ -340,7 +340,7 @@
           "answer": "yes_no"
         }
       ],
-      "note": "Options with a count rule (layer, within_m, at_least) are auto-shaded from the city pack: the hider's bar is a venue with at least at_least others of that layer within within_m."
+      "note": "Options with a count rule (layer, within_m, at_least) get a suggested answer for the hider from the city pack (the hider's bar is a venue with at least at_least others of that layer within within_m). Bonus questions are never auto-shaded: hider-added venues are unknown to seekers."
     }
   ]
 }

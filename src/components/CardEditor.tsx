@@ -95,17 +95,7 @@ function ParamInput({ field, value, onChange }: { field: ParamField; value: unkn
       )
     }
     case 'lines':
-      return (
-        <label className="field" htmlFor={id}>
-          {label}
-          <textarea
-            id={id}
-            rows={4}
-            value={Array.isArray(value) ? value.join('\n') : ''}
-            onChange={(e) => onChange(e.target.value.split('\n').map((s) => s.trim()).filter(Boolean))}
-          />
-        </label>
-      )
+      return <LinesField id={id} label={label} value={value} onChange={onChange} />
     case 'text':
       return (
         <label className="field" htmlFor={id}>
@@ -361,5 +351,34 @@ export function CardEditor({ transport, card, categories, defaultCategory, onClo
         )}
       </div>
     </div>
+  )
+}
+
+/**
+ * One entry per line (wheel options). The text is kept as typed, so a space or a new line
+ * isn't trimmed away mid-word; the list sent up is trimmed, without empty lines.
+ */
+function LinesField({ id, label, value, onChange }: { id: string; label: React.ReactNode; value: unknown; onChange: (v: unknown) => void }) {
+  const list = Array.isArray(value) ? (value as string[]) : []
+  const [text, setText] = useState(() => list.join('\n'))
+  const parse = (t: string) => t.split('\n').map((x) => x.trim()).filter(Boolean)
+  // Follow outside changes (another card picked), not our own edits.
+  useEffect(() => {
+    if (parse(text).join('\n') !== list.join('\n')) setText(list.join('\n'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list.join('\n')])
+  return (
+    <label className="field" htmlFor={id}>
+      {label}
+      <textarea
+        id={id}
+        rows={4}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value)
+          onChange(parse(e.target.value))
+        }}
+      />
+    </label>
   )
 }

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "comment": "Hand edits applied on top of OSM when building the Brisbane pack. `add`: places OSM misses ({id, name, lon, lat, kind, address, note}); ids start with 'manual:'. `include`: OSM ids kept even when their tags don't match the layer's rules. `exclude`: OSM ids to drop (closed, moved, wrong). Every entry goes to the venues layer unless it names another point layer in `layer` (e.g. \"osm:cuisine=kebab\"); `kind` is for venues only. Include/exclude entries are an id string or {id, note, layer}. The build warns about ids it no longer finds. Per-game curation happens in the lobby.",
+  "comment": "Hand edits applied on top of OSM when building the Brisbane pack. `add`: places OSM misses ({id, name, lon, lat, kind, address, note}); ids start with 'manual:'. `include`: OSM ids kept even when their tags don't match the layer's rules. `exclude`: OSM ids to drop (closed, moved, wrong, duplicates, not a bar). `rename`: {id, name} fixes an OSM name. Every entry goes to the venues layer unless it names another point layer in `layer` (e.g. \"osm:cuisine=kebab\"); `kind` is for venues only. Include/exclude entries are an id string or {id, note, layer}. The build warns about ids it no longer finds. Per-game curation happens in the lobby.",
   "add": [
     {
       "id": "manual:kebab/valley-kebab-shop",
@@ -355,6 +355,169 @@
       "id": "osm:way/33347995",
       "layer": "osm:amenity=hospital",
       "note": "Nundah Community Health Centre: health centre"
+    },
+    {
+      "id": "osm:node/8914946590",
+      "note": "Black Milk Coffee: cafe, not a bar"
+    },
+    {
+      "id": "osm:node/9608430919",
+      "note": "Fables: cafe, not a bar"
+    },
+    {
+      "id": "osm:node/456713084",
+      "note": "Little Clive: cafe, not a bar"
+    },
+    {
+      "id": "osm:node/9797563850",
+      "note": "Sparrow + Finch: cafe, not a bar"
+    },
+    {
+      "id": "osm:way/345261464",
+      "note": "The Summit Cafe, Mount Coot-tha: cafe, not a bar"
+    },
+    {
+      "id": "osm:way/1471478017",
+      "note": "UMU Kitchen: cafe, not a bar"
+    },
+    {
+      "id": "osm:node/8695398939",
+      "note": "Uncommon Ground: cafe, not a bar"
+    },
+    {
+      "id": "osm:node/4966193174",
+      "note": "Guzman y Gomez: fast food, not a bar"
+    },
+    {
+      "id": "osm:node/10187571033",
+      "note": "Block House Coffe: cafe/restaurant, not a bar"
+    },
+    {
+      "id": "osm:way/37025042",
+      "note": "Botanic Gardens Cafe: cafe, not a bar"
+    },
+    {
+      "id": "osm:node/5219078275",
+      "note": "Acai Bros. Superfood: acai shop, not a bar"
+    },
+    {
+      "id": "osm:node/14202518349",
+      "note": "Big Swing Golf: indoor golf, not a bar"
+    },
+    {
+      "id": "osm:node/5190151384",
+      "note": "Burrito Bar: Mexican restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/8038303567",
+      "note": "Bao Bar: restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/8918118286",
+      "note": "Cheeky Poké Bar: poke restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/5695593678",
+      "note": "5 Boroughs: burger restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/13033909904",
+      "note": "5 Boroughs Rosalie: burger restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/8918118301",
+      "note": "Beirut Bazaar: restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/2798417335",
+      "note": "Caravanserai: restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/12644688502",
+      "note": "Gino's Restaurant: restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/5149607073",
+      "note": "Julius Pizzeria: restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/9419610368",
+      "note": "Kafe Meze Stones Corner: restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/12230803017",
+      "note": "Little Red Dumpling: restaurant, not a bar"
+    },
+    {
+      "id": "osm:way/1425440049",
+      "note": "Marinara: restaurant, not a bar"
+    },
+    {
+      "id": "osm:way/163191104",
+      "note": "Oh Boy, Bok Choy!: restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/6726767404",
+      "note": "Pilloni Restaurant: restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/739081957",
+      "note": "Siam Spice: restaurant, not a bar"
+    },
+    {
+      "id": "osm:way/530302000",
+      "note": "Southside Restaurant: restaurant, not a bar"
+    },
+    {
+      "id": "osm:way/26325671",
+      "note": "Amora Hotel Brisbane: accommodation hotel, not a pub"
+    },
+    {
+      "id": "osm:way/140809654",
+      "note": "InterContinental: accommodation hotel, not a pub"
+    },
+    {
+      "id": "osm:way/1569323944",
+      "note": "Swiss-Belhotel: accommodation hotel, not a pub"
+    },
+    {
+      "id": "osm:way/511415234",
+      "note": "Gambaro Hotel: accommodation hotel, not a pub"
+    },
+    {
+      "id": "osm:node/14074612901",
+      "note": "QUIVR GAR: typo duplicate of QUIVR BAR (osm:node/14074620601), same spot"
+    },
+    {
+      "id": "osm:way/1007780622",
+      "note": "Alderley Arms Hotel: duplicate of osm:node/11164378585, 9 m away"
+    },
+    {
+      "id": "osm:node/7003675086",
+      "note": "The Royal George: duplicate of Royal George Hotel (osm:way/724470534), 7 m away"
+    },
+    {
+      "id": "osm:node/1123372823",
+      "note": "The Met: duplicate of osm:node/7736233568 (with address), 38 m away"
+    },
+    {
+      "id": "osm:node/5233812410",
+      "note": "River Quay Fish: restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/5110753221",
+      "note": "Popolo: restaurant, not a bar"
+    },
+    {
+      "id": "osm:node/10763124405",
+      "note": "Riverside (South Bank): cafe, not a bar"
+    }
+  ],
+  "rename": [
+    {
+      "id": "osm:node/9905331317",
+      "name": "Easy Times Brewing Co",
+      "note": "OSM name has a typo (Brewig)"
     }
   ]
 }

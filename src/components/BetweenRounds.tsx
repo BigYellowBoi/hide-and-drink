@@ -112,6 +112,12 @@ export function BetweenRounds({ sync, lobby, events, userId, canAct, fix, setFix
       ),
     )
 
+  // Someone who joined again (new phone, lost session) has no team yet: the next round can't
+  // start until they're on one.
+  const place = (p: LobbyPlayer, team: 'hiders' | 'seekers') =>
+    void run(() => sync.action('set_team', { p_team: team, ...(p.userId === userId ? {} : { p_user_id: p.userId }) }, { fresh: false }))
+  const unassigned = lobby.players.filter((p) => !p.team)
+
   // The fix sheet reads in-round state too; between rounds only the score fixes show.
   const fixSheet = fix ? (
     <FixSomething
@@ -201,6 +207,39 @@ export function BetweenRounds({ sync, lobby, events, userId, canAct, fix, setFix
             )
           })}
         </div>
+        {unassigned.length > 0 && (
+          <div className="team-unassigned">
+            <h3>
+              No team <span className="muted">{unassigned.length}</span>
+            </h3>
+            <p className="muted small-note">Everyone needs a team before the next round starts.</p>
+            <ul>
+              {unassigned.map((p) => (
+                <li key={p.userId} className="player">
+                  <span className="player-who">
+                    <span className="player-name">{p.name}</span>
+                    {p.userId === userId && <span className="badge you">you</span>}
+                  </span>
+                  {(isHost || p.userId === userId) && (
+                    <span className="player-moves">
+                      {TEAMS.map((t) => (
+                        <button
+                          key={t.id}
+                          className="small secondary"
+                          disabled={!canAct || busy}
+                          aria-label={`${p.userId === userId ? 'Join' : `Move ${p.name} to`} ${t.label}`}
+                          onClick={() => place(p, t.id)}
+                        >
+                          {p.userId === userId ? `Join ${t.label}` : `→ ${t.label}`}
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       <section className="card">

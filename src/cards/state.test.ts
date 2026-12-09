@@ -385,6 +385,13 @@ describe('powerups, bans, vetoes, utilities and drink proofs', () => {
     expect(done.log.at(-1)).toMatchObject({ kind: 'proof', photo: 'g/p1/x.jpg', photoBucket: 'drink-photos' })
   })
 
+  it('drinks still owed when the round stops close quietly', () => {
+    const due = ev('drink_due', { proof_id: 'p1', team: 'hiders', cost: 'shot', label: 'Missed answer deadline' })
+    const s = deriveCards([s0, due, ev('drinks_closed', { round: 1, proof_ids: ['p1'], reason: 'round_over' })])
+    expect(openProofs(s, 'hiders')).toEqual([])
+    expect(s.proofs[0]).toMatchObject({ resolution: 'round_over', doneAt: null })
+  })
+
   it('curse evidence is sent from the curse, and a "not yet" reopens it', () => {
     const played = ev('card_played', { round: 1, instance_id: 'i1', card: deck[0], effect_id: 'e1', blocks_questions: true })
     const due = ev('proof_due', { proof_id: 'p2', team: 'seekers', label: 'CUISINE', effect_id: 'e1' })

@@ -21,6 +21,7 @@ export type OverrideKind =
   | 'set_hand_limit'
   | 'cancel_move'
   | 'move_player'
+  | 'remove_player'
   | 'set_host'
   | 'set_bar'
   | 'give_card'
@@ -63,6 +64,7 @@ export const OVERRIDES: readonly OverrideOption[] = [
   { kind: 'draw_cards', group: 'Cards', private: true, label: 'Draw cards for the hider', line: 'A reward the app didn\'t deal: draw some and keep some.' },
   { kind: 'reshuffle', group: 'Cards', private: true, label: 'Reshuffle the deck', line: 'Discards go back into the draw pile, shuffled (for an empty deck).' },
   { kind: 'move_player', group: 'Players', private: false, label: 'Move a player', line: 'Swap someone to the other team mid-game (onto the hiders needs a hider to agree).' },
+  { kind: 'remove_player', group: 'Players', private: false, label: 'Remove a player', line: 'Take someone out of the game, e.g. an old copy of a player who rejoined on a new phone. Their scores stay.' },
   { kind: 'set_host', group: 'Players', private: false, label: 'Make someone else host', line: 'Hand the host controls to another player.' },
   { kind: 'adjust_score', group: 'Rounds and scores', private: false, label: 'Change a team\'s time', line: 'Add or take away hide time for a round already scored.' },
   { kind: 'redo_round', group: 'Rounds and scores', private: false, label: 'Redo the round', line: 'This round (or the one just found) doesn\'t count: the same hiders play it again.' },
@@ -79,8 +81,8 @@ export const optionOf = (kind: string) => OVERRIDES.find((o) => o.kind === kind)
  * on a team can ask for an undo (both teams must agree).
  */
 export function availableOverrides(isHost: boolean, isHider: boolean, onTeam = isHider, betweenRounds = false): OverrideOption[] {
-  // Between rounds only the round fixes work (host only).
-  if (betweenRounds) return isHost ? OVERRIDES.filter((o) => ROUND_KINDS.has(o.kind)) : []
+  // Between rounds only the round fixes and removing a player work (host only).
+  if (betweenRounds) return isHost ? OVERRIDES.filter((o) => ROUND_KINDS.has(o.kind) || o.kind === 'remove_player') : []
   if (isHost) return [...OVERRIDES]
   return OVERRIDES.filter((o) => (isHider && o.private) || (onTeam && o.kind === 'undo'))
 }

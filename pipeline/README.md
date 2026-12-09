@@ -24,7 +24,7 @@ Everything is data; the code only knows the source types.
 | --- | --- |
 | `data/cities/<city>.json` | Play areas to cover, buffer, `coverage` circles (`{centre, radius_m}`: extra ground hosts can draw new areas in), CRS, simplification, source URLs and licences |
 | `data/map-layers.json` | Layers: OSM tag rules, GTFS modes, ABS datasets. A layer id equals the `source` string used by question options in `data/questions.json` |
-| `data/venues/<city>.json` | Hand edits on top of OSM: places OSM lacks to `add` (`{id: "manual:...", name, lon, lat, address, note}`), OSM ids to `include` whatever their tags, OSM ids to `exclude` (closed, moved). Edits go to the venues layer unless they name another point layer in `layer` (e.g. `osm:cuisine=kebab`). Entries are an id or `{id, note, layer}`; the build warns about ids it no longer finds |
+| `data/venues/<city>.json` | Hand edits on top of OSM: places OSM lacks to `add` (`{id: "manual:...", name, lon, lat, address, note}`), OSM ids to `include` whatever their tags, OSM ids to `exclude` (closed, moved, duplicates, not a bar), `rename` ({id, name}) to fix an OSM name. Edits go to the venues layer unless they name another point layer in `layer` (e.g. `osm:cuisine=kebab`). Entries are an id or `{id, note, layer}`; the build warns about ids it no longer finds |
 | `data/play-areas/*.geojson` | Play areas; the pack covers their union grown by `buffer_m` |
 
 Sources for Brisbane:

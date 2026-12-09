@@ -19,6 +19,7 @@ import {
   triviaTodo,
   countText,
   countsOwed,
+  countPending,
   hiderCount,
   isMine,
   selfClear,
@@ -144,8 +145,11 @@ function EffectCard({ sync, cards, effect: e, team, canAct, now, config, nameOf 
   const evidence = evidenceFor(cards, e.id)
   const setup = setupFor(cards, e.id)
   const setupMedia = hiderProofKind(e.card) ?? 'photo'
-  // The hiders' first step (e.g. Unguided Tourist's screenshot): the seekers wait for it.
-  const waitingForHiders = !!setup && !proofDone(setup)
+  // The hiders' first step (e.g. Unguided Tourist's screenshot): the seekers wait for it,
+  // unless it's optional (params.hider_proof_optional): the server never waits for that one.
+  const waitingForHiders = !!setup && !setup.optional && !proofDone(setup)
+  // A curse with params.hider_count can't be cleared until the hiders send their count.
+  const waitingForCount = !!played && countPending(cards, played)
 
   const act = async (fn: string, params: Record<string, unknown>) => {
     setBusy(true)
@@ -202,8 +206,14 @@ function EffectCard({ sync, cards, effect: e, team, canAct, now, config, nameOf 
             </span>
           )
         ))}
+      {clearable(e, now) && !waitingForHiders && waitingForCount && (
+        <span className="muted small">
+          {team === 'hiders' ? 'Send the seekers your count (pinned on top of your screen).' : "Waiting for the hiders' count."}
+        </span>
+      )}
       {clearable(e, now) &&
         !waitingForHiders &&
+        !waitingForCount &&
         (team === 'seekers' ? (
           evidence && !evidence.path && !evidence.resolution ? (
             <EvidenceClear

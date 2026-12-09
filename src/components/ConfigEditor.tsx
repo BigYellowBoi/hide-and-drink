@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   changedSettings,
   clampToInput,
@@ -23,6 +23,8 @@ interface Props {
   editable: boolean
   busy: boolean
   onSave: (config: Record<string, unknown>) => Promise<boolean>
+  /** Told whether there are edits not saved yet (the lobby won't start over them). */
+  onDirty?: (dirty: boolean) => void
 }
 
 function Control({ s, value, onChange }: { s: Setting; value: unknown; onChange: (v: unknown) => void }) {
@@ -148,11 +150,15 @@ function SettingRow({
 }
 
 /** Game settings editor: an explicit schema (src/lobby/config.ts), grouped, validated on save. */
-export function ConfigEditor({ config, editable, busy, onSave }: Props) {
+export function ConfigEditor({ config, editable, busy, onSave, onDirty }: Props) {
   // null = showing the server's config; an object = local edits not yet saved.
   const [draft, setDraft] = useState<Record<string, unknown> | null>(null)
   const [errors, setErrors] = useState<Map<string, string>>(new Map())
   const shown = draft ?? config
+  const dirty = draft !== null
+  useEffect(() => {
+    onDirty?.(dirty)
+  }, [dirty, onDirty])
   const changedCount = changedSettings(shown).length
 
   const edit = (next: Record<string, unknown>) => {

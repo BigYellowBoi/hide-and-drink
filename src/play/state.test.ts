@@ -62,6 +62,14 @@ describe('derivePlay', () => {
     expect(s.log.map((l) => l.kind)).toEqual(['asked', 'penalty', 'answered'])
   })
 
+  it('a question still open when the round stops is closed with it', () => {
+    const s = derivePlay([started, asked, ev('questions_closed', { round: 1, question_ids: ['q1'], reason: 'round_over' })])
+    expect(s.pending).toBeNull()
+    expect(s.questions[0].closedBy).toBe('round_over')
+    expect(outcomeText(s.questions[0])).toBe('Round ended before an answer')
+    expect(dueTimer(s, Date.parse('2026-11-20T09:50:00Z'))).toBeNull()
+  })
+
   it('logs the hider-only bar lock-in as private', () => {
     const s = derivePlay([started, ev('bar_chosen', { venue_id: 'v', name: 'Pub', lng: 153, lat: -27 }, 'hiders')])
     expect(s.log[0]).toMatchObject({ kind: 'bar', text: 'Locked in Pub', private: true })

@@ -42,6 +42,8 @@ export interface SyncOptions {
   /** Retries for an action whose request may not have reached the server. */
   actionRetries?: number
   retryDelayMs?: number
+  /** Give up on a fetch or sign-in that hasn't answered after this long, and try again. */
+  requestTimeoutMs?: number
   now?: () => number
 }
 
@@ -51,6 +53,19 @@ const DEFAULTS: Required<Omit<SyncOptions, 'now'>> = {
   rejoinAfterHiddenMs: 10_000,
   actionRetries: 3,
   retryDelayMs: 300,
+  requestTimeoutMs: 15_000,
+}
+
+/**
+ * A request on a phone can stall forever (a socket the OS froze, a wifi to mobile handover)
+ * instead of failing. Treat that as a failure so the usual retry runs.
+ */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('timeout')), ms)
+  })
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer))
 }
 
 /**
@@ -150,8 +165,9 @@ export class GameSync {
     this.startRetry = null
     this.setStatus('connecting')
     try {
-      this.userId = await this.transport.signIn()
-      const member = await this.transport.membership(this.gameId)
+      const t = this.opts.requestTimeoutMs
+      this.userId = await withTimeout(this.transport.signIn(), t)
+      const member = await withTimeout(this.transport.membership(this.gameId), t)
       if (this.stopped) return
       if (!member) return this.fail('not_a_player')
       this.team = member.team
@@ -340,10 +356,10 @@ export class GameSync {
       let member: { team: Team | null } | null
       let events: GameEvent[]
       try {
-        ;[member, events] = await Promise.all([
-          this.transport.membership(this.gameId),
-          this.transport.fetchEvents(this.gameId, after),
-        ])
+        ;[member, events] = await withTimeout(
+          Promise.all([this.transport.membership(this.gameId), this.transport.fetchEvents(this.gameId, after)]),
+          this.opts.requestTimeoutMs,
+        )
       } catch {
         if (this.stopped) return
         this.fetchFailed = true
