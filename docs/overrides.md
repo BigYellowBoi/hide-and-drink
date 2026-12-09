@@ -98,6 +98,7 @@ This is the audit of `supabase/migrations/` (up to `20261219090100_rounds_scorin
 | Auto-end after 24 h with no events (`game_ended` reason `inactive`, no actor, no push) | `end_stale_games` (keep-alive job, every new game) | none: nothing happened for a day; start a new game |
 | Abandoned or test game deleted (no scored round or answered question, or `dev_mode`; never one with media) when idle 24 h, running or ended; left out of Past games, except playtest games until then (tagged with when they go) | `end_stale_games` (`_game_worth_keeping`) | none: nothing worth keeping happened in it |
 | `venues_revealed` | trigger when the round ends or changes | none needed: reveals only after the round |
+| `questions_closed` | trigger when the round ends or changes (`20261228090000_close_questions_at_round_end.sql`): an open question is closed as `round_over` | none needed: only after the round; the next round asks afresh |
 | `dice_rolled`, `wheel_spun` results | server random | not game state; roll again, or `add_penalty` / `clear_effect` as agreed |
 | `trivia_*` marks; a set short of `params.need_right` thrown out (`trivia_marked.reset`) | hider marks | `clear_effect` (Fix something), `reinstate_effect`; `force_clear_trivia` (host, no button any more) |
 | Hiding-zone validity (`hiding_bars`, `_valid_bars`) | play area + venue edits | `set_bar` accepts any known venue or a pin |

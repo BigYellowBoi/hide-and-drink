@@ -75,7 +75,7 @@ export interface Question {
   /** The answer deadline is paused (override): time left, ms. deadlineAt is Infinity meanwhile. */
   pausedLeftMs: number | null
   /** Closed by a powerup instead of an answer, or voided by the host (override). */
-  closedBy: 'veto' | 'randomize' | 'void' | null
+  closedBy: 'veto' | 'randomize' | 'void' | 'round_over' | null
   /** Randomize: the question this one replaced. */
   randomizedFrom: string | null
   /** Final reward when a modifier changed it (question_answered). */
@@ -443,6 +443,13 @@ export function applyPlayEvent(state: PlayState, e: GameEvent): PlayState {
         log: [...state.log, { seq: e.seq, kind: 'penalty', at, text: `${who} take a ${str(p.cost) ?? 'shot'}: ${str(p.label) ?? 'penalty'}` }],
       }
     }
+    case 'questions_closed': {
+      // The round stopped (Found, redo, end) with these still open: the server closed them.
+      const ids = new Set(Array.isArray(p.question_ids) ? p.question_ids.filter((x): x is string => typeof x === 'string') : [])
+      if (!ids.size) return state
+      const questions = state.questions.map((q) => (ids.has(q.id) && isOpen(q) ? { ...q, closedBy: 'round_over' as const, answeredAt: at, pausedLeftMs: null } : q))
+      return { ...state, questions, pending: questions.find(isOpen) ?? null }
+    }
     case 'question_voided': {
       const id = str(p.question_id)
       return update(state, id, (x) => ({ ...x, answer: null, closedBy: 'void', answeredAt: x.answeredAt ?? at, pausedLeftMs: null }))
@@ -509,7 +516,7 @@ export const shadable = (s: PlayState) =>
 
 /** What happened to a question, in words, for lists. */
 export const outcomeText = (q: Question): string =>
-  q.closedBy === 'veto' ? 'Vetoed' : q.closedBy === 'randomize' ? 'Randomized' : q.closedBy === 'void' ? 'Voided by the host' : q.answer ? answerText(q, q.answer) : 'Waiting'
+  q.closedBy === 'veto' ? 'Vetoed' : q.closedBy === 'randomize' ? 'Randomized' : q.closedBy === 'void' ? 'Voided by the host' : q.closedBy === 'round_over' ? 'Round ended before an answer' : q.answer ? answerText(q, q.answer) : 'Waiting'
 
 /** What a phone should ask the server to settle now (null: nothing due). Server decides. */
 export function dueTimer(s: PlayState, serverNow: number): string | null {
