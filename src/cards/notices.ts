@@ -1,5 +1,5 @@
 import type { GameEvent, Team } from '../sync/types'
-import { judgeOf, parseCard, plural, powerupAction, type CardsState } from './state'
+import { drinkTeams, judgeOf, parseCard, plural, powerupAction, type CardsState } from './state'
 
 /** A box pinned on top until this phone taps OK: what the other team just did. */
 export interface Notice {
@@ -85,6 +85,9 @@ export function teamNotices(events: readonly GameEvent[], cards: CardsState, tea
         if (team !== 'seekers' || e.visibility !== 'all') break
         const card = parseCard(p.card)
         if (!card || card.category === 'curse') break
+        // Drink cards already pin their own box (DrinkNotice): never the same card twice.
+        const played = cards.played.find((x) => x.seq === e.seq)
+        if (played && drinkTeams(played).length > 0) break
         const action = powerupAction(card)
         if (action === 'veto' || action === 'randomize') break
         const bans = Array.isArray(p.bans)

@@ -53,6 +53,12 @@ describe('teamNotices', () => {
     expect(n[2].body).toBe('Banned: Radar 1 km.')
   })
 
+  it('drink cards are left to their own box, so nothing shows twice', () => {
+    const cheers = card('cheers', 'text', { drinks: ['hiders', 'seekers'] }, 'drink')
+    const more = [...events, ev('card_played', { round: 1, instance_id: 'i5', card: cheers }, 'all', 'hider')]
+    expect(teamNotices(more, deriveCards(more), 'seekers', 'seeker').map((x) => x.title)).not.toContain('CHEERS')
+  })
+
   it("a new round starts clean: last round's news was the other team's", () => {
     const next = [...events, ev('round_ended', { round: 1 }), ev('game_started', { round: 2, deck: [sculling, bridge], hand_limit: 4 })]
     expect(teamNotices(next, deriveCards(next), 'seekers', 'seeker')).toEqual([])

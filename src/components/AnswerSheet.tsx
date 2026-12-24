@@ -196,7 +196,7 @@ export function AnswerSheet({
         )}
       </div>
 
-      <div className={`answer-buttons${buttons.length > 2 ? ' answer-list' : ''}`}>
+      <div className={`answer-buttons${buttons.length !== 2 ? ' answer-list' : ''}`}>
         {buttons.map(([a, label]) => (
           <button
             key={a}

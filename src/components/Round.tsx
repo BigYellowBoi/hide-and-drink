@@ -309,6 +309,17 @@ export function Round({ sync, lobby, userId, canAct, events, positions, presence
           onClose={() => setFix(false)}
         />
       )}
+      {tab === 'map' && !play.pending && shownQ && (
+        <div className="shown-chip" role="status">
+          <span>
+            Showing <strong>{questionLabel(shownQ)}</strong>
+          </span>
+          <button className="small secondary" onClick={() => setShownId(null)}>
+            Hide
+          </button>
+        </div>
+      )}
+
       {team === 'hiders' ? (
         <HiderView sync={sync} lobby={lobby} started={started} zone={zone} canAct={canAct} events={events} clock={clock} {...shared} />
       ) : team === 'seekers' ? (
@@ -327,17 +338,6 @@ export function Round({ sync, lobby, userId, canAct, events, positions, presence
         <section className="card">
           <p className="muted">You are not on a team this round.</p>
         </section>
-      )}
-
-      {tab === 'map' && !play.pending && shownQ && (
-        <div className="shown-chip" role="status">
-          <span>
-            Showing <strong>{questionLabel(shownQ)}</strong>
-          </span>
-          <button className="small secondary" onClick={() => setShownId(null)}>
-            Hide
-          </button>
-        </div>
       )}
 
       {tab === 'effects' && team && (

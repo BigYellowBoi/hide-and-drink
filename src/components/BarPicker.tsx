@@ -373,16 +373,20 @@ export function BarPicker({
         )}
       </section>
 
-      {/* Once a bar is selected the slider floats above the tabs, so nobody scrolls to find it. */}
-      {chosen && <div className="picker-confirm-spacer" aria-hidden="true" />}
-      <div className={`picker-confirm${chosen ? ' picker-confirm-floating' : ''}`}>
-        {error && <p className="bad">{error}</p>}
-        <SlideToConfirm
-          label={chosen ? (chosen.id === current ? `Staying at ${chosen.name}` : `Lock in ${chosen.name}`) : 'Choose a bar first'}
-          disabled={!chosen || !canAct || busy || chosen.id === current}
-          onConfirm={() => void lockIn()}
-        />
-      </div>
+      {/* Once a bar is selected the slider floats above the tabs, so nobody scrolls to find it.
+          Put away while adding a bar, so it can't lock in the one picked before. */}
+      {adding || !chosen ? (
+        error && <p className="bad">{error}</p>
+      ) : (
+        <div className="picker-confirm">
+          {error && <p className="bad">{error}</p>}
+          <SlideToConfirm
+            label={chosen.id === current ? `Staying at ${chosen.name}` : `Lock in ${chosen.name}`}
+            disabled={!canAct || busy || chosen.id === current}
+            onConfirm={() => void lockIn()}
+          />
+        </div>
+      )}
     </>
   )
 }

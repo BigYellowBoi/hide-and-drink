@@ -62,6 +62,8 @@ Question tools on the map are seeker red (`--seeker-on-dark`): radar circle, the
 - Irreversible actions (start round, lock in a bar): slide-to-confirm pill with a navy knob.
 - Radius: inputs 14, cards 16 to 18, bottom sheets 22 to 24 (top corners), chips fully round.
 - Touch targets at least 44 px. Spacing on an 8 px grid.
+- Anything fixed to the bottom of a round sits on `--tabbar-h` and gives `.shell` matching bottom room, so it never covers the last buttons on the page.
+- On `--alert` yellow, text, timers and errors are all `#17222E`.
 
 ## Picked patterns
 
@@ -84,7 +86,7 @@ Flow: Home → Lobby → (host: setup) → Start round → each phone switches t
 | Join via QR | Anyone scanning | Code prefilled from `?join=`, name, Join |
 | Lobby | Everyone | Big join code + QR. Hiders and Seekers as full-width lists, one above the other (not side-by-side columns: names get cut off on phones). Tap your name to switch team; the host can tap anyone's. "Join" button under the team you're not in; unassigned players listed below. Host setup checklist, slide to start |
 | Deck builder | Host | Presets, category tabs with live totals, -/count/+ per card (0 greys out), "+ New card" |
-| Pick a bar | Hider | Hiding countdown, map + list of valid bars by distance, 100 m circle preview, slide to lock in. Other hiders show live as "[name] is picking…" with their selected bar; first to lock in wins |
+| Pick a bar | Hider | Hiding countdown, map + list of valid bars by distance, 100 m circle preview, slide to lock in (appears above the tab bar once a bar is picked). Other hiders show live as "[name] is picking…" with their selected bar; first to lock in wins |
 | Hider map | Hider | Own bar circle and position, seekers' name-tagged dots (tap for distance), no shading (what the seekers have ruled out is theirs alone), freeze banner, "New question" card with deadline |
 | Answer sheet | Hider | Question type + asker, deadline ring, mini map, suggested answer (flag if it differs across the circle), big answer buttons, reward reminder |
 | Hand | Hider | Selected card large, Cast / Discard, hand grid below (one slot per hand-limit card, no scrolling), lock label |
