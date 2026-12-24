@@ -457,7 +457,7 @@ begin
       delete from public.timer_pauses where game_id = p_game_id and timer = 'answer' and target_id = v_q.id::text;
       perform public._append_event(p_game_id, 'question_reopened', jsonb_build_object(
         'round', v_q.round, 'question_id', v_q.id, 'deadline_at', v_q.deadline_at, 'deadline_s', v_n));
-      v_summary := format('Reopened the %s question (%s min to answer)', v_q.type, round(v_n / 60.0, 1));
+      v_summary := format('Reopened the %s question (%s min to answer)', v_q.type, trim_scale(round(v_n / 60.0, 1)));
 
     when 'ask_question' then
       if exists (select 1 from public.questions where game_id = p_game_id and answered_at is null) then
@@ -1488,7 +1488,7 @@ begin
       when 'followup' then 'follow-on timer'
       else 'veto lock' end
     || case v_op
-      when 'add' then format(' %s%s min', case when v_s > 0 then '+' else '' end, round(v_s / 60.0, 1))
+      when 'add' then format(' %s%s min', case when v_s > 0 then '+' else '' end, trim_scale(round(v_s / 60.0, 1)))
       when 'end' then ' ended'
       when 'pause' then ' paused'
       else ' resumed' end;
@@ -1713,5 +1713,110 @@ begin
   return public._record_result(p_client_action_id, v_uid, p_game_id,
     jsonb_build_object('game_id', p_game_id, 'seq', (select last_seq from public.games where id = p_game_id),
                        'lock_ends_at', v_veto.lock_ends_at));
+end;
+$function$;
+
+-- Alerts read "Curse: Curse of Menu": the prefix is only for names that don't say it.
+CREATE OR REPLACE FUNCTION public._push_for_event(p_type text, p_visibility event_visibility, p_payload jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ IMMUTABLE
+ SET search_path TO ''
+AS $function$
+declare
+  v_type text := initcap(coalesce(p_payload ->> 'type', 'question'));
+  v_mins integer;
+  v_alert jsonb;
+  v_n integer;
+begin
+  case p_type
+    when 'question_asked' then
+      v_mins := ceil(coalesce((p_payload ->> 'deadline_s')::numeric, 300) / 60);
+      v_alert := jsonb_build_object('audience', 'hiders', 'title', 'New question',
+        'body', format('%s question: answer within %s min.', v_type, v_mins));
+    when 'question_answered' then
+      v_alert := jsonb_build_object('audience', 'seekers', 'title', 'Question answered',
+        'body', format('The hiders answered your %s question.', lower(v_type)));
+    when 'card_played' then
+      if p_payload -> 'card' ->> 'category' = 'curse' then
+        v_alert := jsonb_build_object('audience', 'seekers',
+          'title', case when p_payload -> 'card' ->> 'name' ilike 'curse%' then '' else 'Curse: ' end
+            || coalesce(p_payload -> 'card' ->> 'name', 'a curse'),
+          'body', 'The hiders cast a curse on you. Open the app to see it.');
+      elsif jsonb_typeof(p_payload -> 'card' -> 'params' -> 'drinks') = 'array'
+            and jsonb_array_length(p_payload -> 'card' -> 'params' -> 'drinks') > 0 then
+        v_alert := jsonb_build_object(
+          'audience', case when jsonb_array_length(p_payload -> 'card' -> 'params' -> 'drinks') = 1
+                           then p_payload -> 'card' -> 'params' -> 'drinks' ->> 0 else 'all' end,
+          'title', coalesce(p_payload -> 'card' ->> 'name', 'Drinks'),
+          'body', coalesce(p_payload -> 'card' ->> 'text', 'Time to drink.'));
+      end if;
+    when 'mine_triggered' then
+      v_alert := jsonb_build_object('audience', 'seekers', 'title', 'Mine!',
+        'body', format('%s was mined: it''s vetoed. Every seeker drinks before your next question.',
+                       coalesce(p_payload ->> 'label', 'That question')));
+    when 'card_count_set' then
+      v_n := coalesce((p_payload ->> 'amount')::integer, 0);
+      if p_payload ->> 'reward' is null then
+        v_alert := jsonb_build_object('audience', 'seekers', 'title', coalesce(p_payload ->> 'name', 'Curse'),
+          'body', case when v_n = 0 then 'You got off: nothing to drink.'
+                       else format('Drink %s %s%s.', v_n, coalesce(p_payload ->> 'unit', 'drink'),
+                                   case when v_n = 1 then '' else 's' end) end);
+      end if;
+    when 'move_started' then
+      v_mins := ceil(coalesce((p_payload ->> 'duration_s')::numeric, 600) / 60);
+      v_alert := jsonb_build_object('audience', 'seekers', 'title', 'Frozen: the hiders are moving',
+        'body', format('Stay where you are for %s min. They left %s, which is on your map.',
+                       v_mins, coalesce(p_payload -> 'from' ->> 'name', 'their bar')));
+    when 'hider_moved' then
+      if (p_payload ->> 'period_over')::boolean then
+        v_alert := jsonb_build_object('audience', 'seekers', 'title', 'Move over',
+          'body', 'You can move and ask questions again.');
+      end if;
+    when 'curse_checked' then
+      v_alert := jsonb_build_object('audience', 'hiders',
+        'title', case when (p_payload ->> 'applies')::boolean then 'Curse applies' else 'Curse doesn''t apply' end,
+        'body', case when (p_payload ->> 'applies')::boolean
+                     then 'The seekers confirmed your curse: it has started.'
+                     else 'The seekers say your curse doesn''t apply, so it was dropped.' end);
+    when 'drink_proved' then
+      v_alert := jsonb_build_object(
+        'audience', case p_payload ->> 'team' when 'hiders' then 'seekers' else 'hiders' end,
+        'title', case p_payload ->> 'kind'
+                   when 'setup' then 'Hiders sent the ' || coalesce(p_payload ->> 'label', 'curse') || ' proof'
+                   when 'evidence' then 'Seekers sent proof'
+                   else initcap(coalesce(p_payload ->> 'team', 'team')) || ' drank' end,
+        'body', case p_payload ->> 'kind'
+                  when 'setup' then 'Open the app to see what you have to beat.'
+                  when 'evidence' then coalesce(p_payload ->> 'label', 'Curse') || ': check it and confirm.'
+                  else coalesce(p_payload ->> 'label', 'Drink') || ': done, photo in the log.' end);
+    when 'freeze_changed' then
+      v_alert := case when (p_payload ->> 'frozen')::boolean
+        then jsonb_build_object('audience', 'hiders', 'title', 'Freeze',
+               'body', 'A seeker is near your bar. Stay where you are.')
+        else jsonb_build_object('audience', 'hiders', 'title', 'Freeze over', 'body', 'You can move again.') end;
+    when 'round_ended' then
+      v_alert := jsonb_build_object('audience', 'all', 'title', 'Found!',
+        'body', format('Round %s is over. Swap roles: the next round starts when the new hiders are ready.',
+                       p_payload ->> 'round'));
+    when 'game_started' then
+      if (p_payload ->> 'next_round')::boolean then
+        v_alert := jsonb_build_object('audience', 'all', 'title', format('Round %s', p_payload ->> 'round'),
+          'body', 'The hiding period has started.');
+      end if;
+    when 'game_ended' then
+      if p_payload ->> 'reason' is distinct from 'inactive' then
+        v_alert := jsonb_build_object('audience', 'all', 'title', 'Game over', 'body', 'Open the app to see who won.');
+      end if;
+    else
+      v_alert := null;
+  end case;
+  if v_alert is null then
+    return null;
+  end if;
+  if p_visibility <> 'all' and v_alert ->> 'audience' <> p_visibility::text then
+    return null;
+  end if;
+  return v_alert;
 end;
 $function$;

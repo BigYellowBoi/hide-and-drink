@@ -140,7 +140,7 @@ export function areaFromJson(data: unknown): Omit<ImportedArea, 'source'> {
     }
   }
   if (features.length === 0) throw new MapLinkError('The link has no drawn area in it.')
-  if (raw.length > features.length) notes.push(`${raw.length - features.length} non-area shapes skipped.`)
+  if (raw.length > features.length) notes.push(`${raw.length - features.length} non-area shape${raw.length - features.length === 1 ? '' : 's'} skipped.`)
 
   if (Array.isArray(data.questions) && data.questions.length > 0) {
     notes.push(`${data.questions.length} question${data.questions.length === 1 ? '' : 's'} in the link ignored.`)

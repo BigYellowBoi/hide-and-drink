@@ -1293,13 +1293,13 @@ export function proofToastText(p: DrinkProof, team: 'hiders' | 'seekers' | null,
   if (p.resolution) {
     return {
       title: p.resolution === 'cancelled' ? `${p.label}: cancelled` : `${p.label}: done`,
-      body: p.resolution === 'cancelled' ? `${who} don't owe it (host fix).` : `${who} did it, no photo needed (host fix).`,
+      body: p.resolution === 'cancelled' ? `${who} ${p.team === team ? "doesn't" : "don't"} owe it (host fix).` : `${who} did it, no photo needed (host fix).`,
     }
   }
   const by = p.by ? nameOf(p.by) : who
   if (p.kind === 'setup') return { title: `${p.label}: the hiders sent theirs`, body: `Sent by ${by}. It's in the curse and the log.` }
   if (p.kind === 'evidence') return { title: `${p.label}: proof sent`, body: `Sent by ${by}.` }
-  return { title: `${who === 'Your team' ? 'Your team' : who} drank: ${p.label}`, body: `${p.cost === 'shot' ? 'Shot' : 'Drink'} done, photo by ${by}.` }
+  return { title: `${who} drank: ${p.label}`, body: `${p.cost === 'shot' ? 'Shot' : 'Drink'} done, photo by ${by}.` }
 }
 
 

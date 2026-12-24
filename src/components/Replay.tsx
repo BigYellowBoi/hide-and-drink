@@ -212,7 +212,7 @@ function ReplayView({
           </button>
         </div>
         <p className="muted small replay-count">
-          {idx < 0 ? `${steps.length} moments to reveal` : `${idx + 1} of ${steps.length}`}
+          {idx < 0 ? `${steps.length} moment${steps.length === 1 ? '' : 's'} to reveal` : `${idx + 1} of ${steps.length}`}
         </p>
       </section>
 
