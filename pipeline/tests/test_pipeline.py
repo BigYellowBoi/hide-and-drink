@@ -337,6 +337,8 @@ def test_same_brand_points_merge_and_shop_beats_fuel():
     ("osm:amenity=library", {"amenity": "library", "name": "Resource Centre", "access": "private"}, False),
     ("osm:amenity=library", {"amenity": "library", "name": "New Farm Library"}, True),
     ("osm:amenity=hospital", {"healthcare": "hospital", "name": "Some Hospital"}, True),
+    ("osm:highway (named)", {"highway": "motorway", "name": "Clem Jones Tunnel", "tunnel": "yes"}, False),
+    ("osm:highway (named)", {"highway": "primary", "name": "Ann Street"}, True),
 ])
-def test_library_and_hospital_rules(layer, tags, want):
+def test_layer_rules(layer, tags, want):
     assert osm.layer_matches(tags, LAYERS[layer]) is want

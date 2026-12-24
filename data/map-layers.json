@@ -101,7 +101,7 @@
           }
         }
       ],
-      "none": [{ "all": { "area": ["yes"] } }]
+      "none": [{ "all": { "area": ["yes"] } }, { "all": { "tunnel": ["yes"] } }]
     },
     {
       "id": "osm:water",

@@ -20,6 +20,7 @@ import {
   featureId,
   isCountRule,
   nearest,
+  nearestAreaRegion,
   nearestRegion,
   qualifies,
   samplePoints,
@@ -52,11 +53,14 @@ export function constraintOf(q: Question, ctx?: PackContext): Constraint | null 
       const feats = ctx.layer(p.layer)
       const mine = feats.find((f) => featureId(f) === p.feature_id)
       if (!mine?.geometry) return null
-      // Areas (suburbs): the area itself. Points and lines: everywhere nearer it than any other.
+      // Areas (suburbs): the area itself, plus the water it is nearest to when kept. Points and
+      // lines: everywhere nearer it than any other. Never rules out a spot it isn't sure of.
       const region =
         mine.geometry.type === 'Polygon' || mine.geometry.type === 'MultiPolygon'
-          ? (mine as Area)
-          : nearestRegion(feats, p.feature_id, ctx.bounds)
+          ? a === 'same'
+            ? nearestAreaRegion(feats, p.feature_id, ctx.bounds)
+            : (mine as Area)
+          : nearestRegion(feats, p.feature_id, ctx.bounds, a === 'same' ? 'mine' : 'others')
       if (!region) return null
       return a === 'same' ? { keep: region } : { cut: region }
     }
