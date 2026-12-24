@@ -153,7 +153,8 @@ export function LockBanner({ cards, team, now }: { cards: CardsState; team: Team
   const v = vetoLock(cards, now)
   const until = lockedUntil(cards, now)
   if (!v || !until) return null
-  const started = now >= v.lockStartsAt
+  // A fresh veto can land up to a second ahead of this phone's last tick.
+  const started = now >= v.lockStartsAt - 1500
   return (
     <div className="blocked-banner" role="status">
       <strong>{team === 'seekers' ? 'Locked at a bar' : 'Seekers locked at a bar'}</strong>

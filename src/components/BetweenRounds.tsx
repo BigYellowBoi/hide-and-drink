@@ -64,7 +64,7 @@ export function Standings({ rounds, players, winners }: { rounds: ReturnType<typ
             <strong>{names(s.players)}</strong>
             <span className="muted small">
               {' '}
-              {s.rounds.length ? `hid round${s.rounds.length > 1 ? 's' : ''} ${s.rounds.join(', ')}` : 'hasn\'t hidden yet'}
+              {s.rounds.length ? `hid round${s.rounds.length > 1 ? 's' : ''} ${s.rounds.join(', ')}` : s.players.length > 1 ? "haven't hidden yet" : "hasn't hidden yet"}
             </span>
           </span>
           <span className="standing-time">{formatDuration(s.totalS)}</span>

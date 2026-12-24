@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(22);
+select plan(23);
 
 insert into auth.users (id) values
   ('11111111-1111-1111-1111-111111111111'),
@@ -125,6 +125,9 @@ select throws_ok($$ select pg_temp.ov('add_penalty', '{"cost":"shot"}') $$, 'P00
 select throws_ok($$ select pg_temp.ov('move_player', '{"user_id":"33333333-3333-3333-3333-333333333333"}') $$,
   'P0001', null, 'a move needs a team');
 select throws_ok($$ select pg_temp.ov('timer', '{"timer":"hiding","op":"add"}') $$, 'P0001', null, 'adding time needs an amount');
+select pg_temp.hider();
+select lives_ok($$ select pg_temp.ov('give_card', '{"card_id":"brothel"}') $$, 'a card outside the deck can be given');
+select pg_temp.host();
 select throws_ok($$ select pg_temp.ov('move_player', '{"user_id":"22222222-2222-2222-2222-222222222222","team":"seekers"}') $$,
   'P0001', 'last_on_team', 'the last hider stays a hider');
 

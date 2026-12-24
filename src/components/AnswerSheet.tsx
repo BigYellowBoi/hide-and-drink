@@ -182,7 +182,7 @@ export function AnswerSheet({
             </p>
             {suggestion.differs && (
               <p className="flag">
-                Could be either: part of your {zone.bar ? `${zone.bar.radiusM} m circle` : 'GPS accuracy'} gets the other
+                Could be either: part of your {zone.bar ? `${Math.round(zone.bar.radiusM)} m circle` : 'GPS accuracy'} gets the other
                 answer. Check where you are.
               </p>
             )}

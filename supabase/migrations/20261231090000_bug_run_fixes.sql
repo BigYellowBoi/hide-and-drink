@@ -10,6 +10,7 @@
 --   * reinstate_effect: drops leftover pauses the same way.
 --   * cancel_veto: a curse vetoed while it waited for the seekers' answer goes back to
 --     waiting, instead of running for ever.
+--   * give_card works for a library card that isn't in the deck (its copy count broke a check).
 --   * move_player refuses to take the last hider off the hiders (`last_on_team`).
 -- _override_timer
 --   * hiding `end` after seeking began is refused (it restarted the hide clock from now), and
@@ -690,7 +691,7 @@ begin
         insert into public.game_cards (game_id, round, card_id, name, category_id, category_name, category_colour,
                                        behaviour, body, params, cast_cost, can_veto, copies, sort)
         select p_game_id, v_game.round, c.id, c.name, c.category_id, cat.name, cat.colour, c.behaviour, c.body,
-               c.params, c.cast_cost, c.can_veto, 0,
+               c.params, c.cast_cost, c.can_veto, 1,
                coalesce((select max(sort) + 1 from public.game_cards where game_id = p_game_id and round = v_game.round), 1)
           from public.cards c join public.categories cat on cat.id = c.category_id
          where c.id = v_params ->> 'card_id'
