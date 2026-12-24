@@ -21,7 +21,7 @@ This is the audit of `supabase/migrations/` (up to `20261219090100_rounds_scorin
   - Once each team has said yes, the undo runs. Its `override` event records `confirmed_by` (one player per team). Undoing a hider-only fix shows seekers only its public summary, never the details.
   - Every row an override changes is captured (`override_changes`, by a trigger while `hd.override_id` is set).
   - Every event it appends carries `payload.override_id`.
-  - Undo restores the rows, newest change first. It refuses `undo_conflict` if any of those rows has changed since. Then it logs `override_undone`.
+  - Undo restores the rows, newest change first. It refuses `undo_conflict`, as soon as someone asks, if any of those rows has changed since, if a later fix or move touched the same thing (even if it reads the same again), or if the fix is from an earlier round (score changes aside). Then it logs `override_undone`, and a hiders-only `pile_counted` when cards moved.
   - Phones drop the undone override's events (`src/overrides/state.ts`, `effectiveEvents`). The audit row stays, struck through.
   - An undo can be undone too. A host-wide undo of ordinary actions (step 12) can build on the same capture.
 - **Tables:** `game_overrides`, `override_changes`, `override_requests` and `timer_pauses` have no client access.
@@ -38,25 +38,25 @@ This is the audit of `supabase/migrations/` (up to `20261219090100_rounds_scorin
 | `add_penalty` | `team`, `cost` (drink/shot), `label` | Logs a penalty the app missed and opens a drink proof | `drink_due`, `penalty_added` |
 | `cancel_drink` | `proof_id` | Drink not owed: proof closed, no photo (`resolution` cancelled) | `drink_resolved` |
 | `waive_proof` | `proof_id` | Drunk (or curse done) without a photo: proof closed (`resolution` waived); also unblocks `clear_effect` | `drink_resolved` |
-| `timer` | `timer` (hiding/answer/effect/followup/veto_lock), `id`, `op` (add/end/pause/resume), `seconds` | Changes any countdown. Hiding end = start seeking now. More hiding time after seeking began puts the round back in hiding | `timer_changed`, then `seeking_started` / `answer_overdue` if now due |
+| `timer` | `timer` (hiding/answer/effect/followup/veto_lock), `id`, `op` (add/end/pause/resume), `seconds` | Changes any countdown. Hiding end = start seeking now (`timer_not_running` once seeking). A curse still waiting for the seekers' answer has none (`no_timer`). More hiding time after seeking began puts the round back in hiding | `timer_changed`, then `seeking_started` / `answer_overdue` if now due |
 | `freeze` | `frozen` (true/false/null) | Forces the hider's freeze alert for the round. Null goes back to automatic | `freeze_changed` (hiders, if it changed), `freeze_forced` |
 | `set_bar` (hider-only) | `venue_id`, or `name` + `lng` + `lat` | Locks in any venue the app knows (even refused, hidden, or with a bar already locked), or pins an unlisted one (round venue, revealed at round end). Finishes a pending move | `venue_added` (hiders), `bar_chosen` (hiders), `hider_moved` |
 | `cancel_move` | none | Ends a pending Move: hider stays put, questions open | `move_cancelled` |
-| `set_answer` | `question_id`, `answer` (free text), `draw` | Answers an open question by hand (draws the reward unless `draw` false), or edits an answer. Skips answer validation | `question_answered` (`by_override`), `cards_drawn` |
+| `set_answer` | `question_id`, `answer` (free text), `draw` | Answers an open question by hand (draws the reward unless `draw` false), or edits an answer. Skips answer validation; the app offers the exact answers where there are any | `question_answered` (`by_override`), `cards_drawn` |
 | `void_answer` | `question_id` | No answer, no shading, no pending question (`closed_by` void) | `question_voided` |
-| `reopen_question` | `question_id`, `deadline_s` | Back to pending with a new deadline (refuses `question_pending` if another is open) | `question_reopened` |
+| `reopen_question` | `question_id`, `deadline_s` | Back to pending with a new deadline (this round's questions; refuses `question_pending` if another is open). Drops the old answer's hand shading | `question_reopened` |
 | `ask_question` | `type`, `option_id`, `params` | Asks past `questions_blocked`, `question_banned`, `question_used`, `hider_moving`, `still_hiding`. If the map data can't be worked out, it's sent without it (`params.manual`) | `question_asked` (`by_override`) |
 | `lift_ban` | `type`, `option_id` | Removes a question ban | `ban_lifted` |
 | `set_blocking` | `effect_id`, `blocks` | A curse stops (or starts) blocking questions | `effect_changed` |
 | `clear_effect` | `effect_id` | Ends any curse now. Waives its open evidence proof | `drink_resolved`, `effect_cleared` |
 | `reinstate_effect` | `effect_id`, `seconds` | Puts a cleared or vetoed curse back. Timed ones restart (card time or `seconds`) | `effect_reinstated` |
-| `cancel_veto` | `instance_id` | Removes the veto and its lock (next vetoes cost less again), brings the curse and its bans back, cancels the veto drink | `veto_cancelled`, `drink_resolved` |
+| `cancel_veto` | `instance_id` | Removes the veto and its lock (next vetoes cost less again), brings the curse (back to waiting for the seekers, if it was) and its bans back, cancels the veto drink | `veto_cancelled`, `drink_resolved` |
 | `set_hand_limit` | `limit` (1 to 30) | Changes `config.hand_limit` mid-game (past `hand_full`) | `hand_limit_changed` |
 | `give_card` (hider-only) | `card_id` | Puts any card in the hand, past the limit. Snapshots it from the library if it isn't in the deck | `card_given` (hiders) |
 | `remove_card` (hider-only) | `instance_id` | Discards a hand card | `card_removed` (hiders) |
 | `draw_cards` (hider-only) | `count`, `pick` | Deals a draw from the pile | `cards_drawn` (hiders) |
 | `reshuffle` (hider-only) | none | Discards back into the pile, shuffled | `deck_reshuffled` (hiders) |
-| `move_player` | `user_id`, `team` | Mid-game team change. Onto the hiders is hider-only (needs a hider) | `team_changed` |
+| `move_player` | `user_id`, `team` | Mid-game team change. Onto the hiders is hider-only (needs a hider). Not the last hider (`last_on_team`) | `team_changed` |
 | `remove_player` | `user_id` | Take a player out mid-game or between rounds (e.g. the old record of someone who rejoined). Not the host (`cannot_remove_host`), not the last on a team during a round (`last_on_team`); scores keep their name; undo restores them | `player_removed` |
 | `set_host` | `user_id` | Reassigns the host | `host_changed` |
 | `adjust_score` | `round` (default: the latest scored), `seconds` (non-zero, ±86400) | Adds or takes away hide time for a scored round (`game_rounds.adjust_s`). Host only, public; also between rounds | `score_adjusted` |
@@ -101,6 +101,7 @@ This is the audit of `supabase/migrations/` (up to `20261219090100_rounds_scorin
 | Abandoned or test game deleted (no scored round or answered question, or `dev_mode`; never one with media) when idle 24 h, running or ended; left out of Past games, except playtest games until then (tagged with when they go) | `end_stale_games` (`_game_worth_keeping`) | none: nothing worth keeping happened in it |
 | `venues_revealed` | trigger when the round ends or changes | none needed: reveals only after the round |
 | `drinks_closed` | trigger when the round ends or changes (`20261230090100_close_drinks_at_round_end.sql`): a drink or proof still owed is closed as `round_over`, one event per audience | `add_penalty` in the next round if it should still be drunk |
+| `requests_closed` | trigger when the round ends or changes (`20261231090000_bug_run_fixes.sql`): a seeker host's request or an undo vote still open closes as `round_over` | none needed: ask again in the next round |
 | `questions_closed` | trigger when the round ends or changes (`20261228090000_close_questions_at_round_end.sql`): an open question is closed as `round_over` | none needed: only after the round; the next round asks afresh |
 | `dice_rolled`, `wheel_spun` results | server random | not game state; roll again, or `add_penalty` / `clear_effect` as agreed |
 | `trivia_*` marks; a set short of `params.need_right` thrown out (`trivia_marked.reset`) | hider marks | `clear_effect` (Fix something), `reinstate_effect`; `force_clear_trivia` (host, no button any more) |

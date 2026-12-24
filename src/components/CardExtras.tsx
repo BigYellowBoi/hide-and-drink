@@ -15,10 +15,11 @@ import { formatClock } from '../hiding/state'
 import { describeError } from '../lobby/messages'
 import type { GameSync } from '../sync/engine'
 import type { Team } from '../sync/types'
+import { minutesText } from '../lib/duration'
 import { EffectBar } from './EffectsPanel'
 import { useProofPhoto } from './useProofPhoto'
 
-const minutes = (s: number) => `${Math.round(s / 60)} min`
+const minutes = minutesText
 
 /** Run one action with busy/error state. */
 function useAction(sync: GameSync) {
@@ -153,7 +154,8 @@ export function LockBanner({ cards, team, now }: { cards: CardsState; team: Team
   const v = vetoLock(cards, now)
   const until = lockedUntil(cards, now)
   if (!v || !until) return null
-  const started = now >= v.lockStartsAt
+  // A fresh veto can land up to a second ahead of this phone's last tick.
+  const started = now >= v.lockStartsAt - 1500
   return (
     <div className="blocked-banner" role="status">
       <strong>{team === 'seekers' ? 'Locked at a bar' : 'Seekers locked at a bar'}</strong>

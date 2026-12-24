@@ -49,6 +49,8 @@ export interface OverrideEntry {
   detail: string | null
   private: boolean
   undone: boolean
+  /** Worth offering to undo: this round's fixes and score changes. The server refuses older ones. */
+  undoable: boolean
   /** Undo: the override it undid. */
   targetId: string | null
   params: Record<string, unknown>
@@ -66,7 +68,7 @@ export interface OverrideRequest {
   /** Undo requests need a yes from each team (the asker's counts for theirs). */
   confirmed: { hiders: boolean; seekers: boolean }
   /** null while open. */
-  resolution: 'approved' | 'declined' | null
+  resolution: 'approved' | 'declined' | 'round_over' | null
 }
 
 export interface OverridesState {
@@ -79,6 +81,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 /** All overrides and requests from the full log (pass the raw events, not effectiveEvents). */
 export function deriveOverrides(events: readonly GameEvent[]): OverridesState {
   const undone = undoneOverrides(events)
+  const roundStart = events.findLast((e) => e.type === 'game_started')?.seq ?? 0
   const overrides: OverrideEntry[] = []
   const requests = new Map<string, OverrideRequest>()
   const details = new Map<string, string>()
@@ -106,6 +109,13 @@ export function deriveOverrides(events: readonly GameEvent[]): OverridesState {
       const r = requests.get(str(p.request_id) ?? '')
       if (r) r.resolution = 'declined'
     }
+    if (e.type === 'requests_closed' && Array.isArray(p.request_ids)) {
+      // The round stopped with these still open: the server closed them.
+      for (const id of p.request_ids) {
+        const r = requests.get(str(id) ?? '')
+        if (r && r.resolution === null) r.resolution = 'round_over'
+      }
+    }
     if (e.type === 'override' && str(p.override_id)) {
       const id = str(p.override_id)!
       overrides.push({
@@ -119,6 +129,7 @@ export function deriveOverrides(events: readonly GameEvent[]): OverridesState {
         detail: null,
         private: p.private === true,
         undone: undone.has(id),
+        undoable: !undone.has(id) && (e.seq > roundStart || p.kind === 'adjust_score'),
         targetId: str(p.target_id),
         params: isObject(p.params) ? p.params : {},
       })

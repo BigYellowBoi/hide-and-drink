@@ -1,3 +1,4 @@
+import { minutesText } from '../lib/duration'
 import type { GameEvent, Team } from '../sync/types'
 import { drinkTeams, judgeOf, parseCard, plural, powerupAction, type CardsState } from './state'
 
@@ -14,7 +15,7 @@ export interface Notice {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
-const minutes = (s: unknown) => (typeof s === 'number' && s > 0 ? `${Math.round(s / 60)} min` : null)
+const minutes = (s: unknown) => (typeof s === 'number' && s > 0 ? minutesText(s) : null)
 
 /**
  * The other team's moves that otherwise only change a screen quietly: the hider's verdict on
@@ -53,7 +54,8 @@ export function teamNotices(events: readonly GameEvent[], cards: CardsState, tea
         break
       }
       case 'effect_clear_rejected': {
-        if (team !== 'seekers') break
+        // Cleared since: "try again" would be old news.
+        if (team !== 'seekers' || cards.effects.some((x) => x.id === p.effect_id && x.status === 'cleared')) break
         const card = effectCard(p.effect_id)
         const judge = card ? judgeOf(card) : null
         add(

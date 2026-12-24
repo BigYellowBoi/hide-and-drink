@@ -15,6 +15,7 @@ import {
 } from './state'
 import { teamNotices } from './notices'
 import { deriveHiding, grownZone, hidingZone } from '../hiding/state'
+import { buildReplay, zoneGrowthAt } from '../replay/state'
 
 let seq = 0
 const ev = (type: string, payload: Record<string, unknown>, visibility: GameEvent['visibility'] = 'all', at = '2026-11-27T10:00:00Z'): GameEvent => ({
@@ -155,6 +156,13 @@ describe('Prosperous Home', () => {
     expect(zone.freezeRadiusM).toBe(150)
     const veto = ev('curse_vetoed', { instance_id: 'z1', lock_s: 600 })
     expect(deriveHiding([bar, p, veto], 1).bar?.radiusM).toBe(100)
+  })
+
+  it('the replay grows the zone from the card on', () => {
+    const start = { ...started, seq: ++seq }
+    const p = played(home, 'z2')
+    const [round] = buildReplay([start, p]).rounds
+    expect([zoneGrowthAt(round, start.seq), zoneGrowthAt(round, p.seq)]).toEqual([1, 1.5])
   })
 })
 

@@ -6,7 +6,7 @@ import { barOptions } from '../hiding/bars'
 import { layerLookup } from '../play/features'
 import { suggestAnswer } from '../play/shading'
 import type { Question } from '../play/state'
-import { deriveVenues, listedVenues, packWithVenues, withVenueEdits } from './state'
+import { deriveVenues, listedVenues, packWithVenues, withVenueEdits, withTeamVenues } from './state'
 
 let seq = 0
 const ev = (type: string, payload: Record<string, unknown>): GameEvent =>
@@ -78,5 +78,14 @@ describe('custom venues are treated like city-pack venues', () => {
     // Pop-up and Secret are ~10 m apart: with them it's a yes, without them a no.
     expect(suggestAnswer(q, zone, layerLookup(withVenueEdits(features, edits)))?.answer).toBe('yes')
     expect(suggestAnswer(q, zone, layerLookup(features))?.answer).toBe('no')
+  })
+})
+
+describe('withTeamVenues', () => {
+  it('adds bars a teammate added this round, not hidden or older ones', () => {
+    const v = (id: string, round: number | null) => ({ id, name: id, kind: 'bar', lng: 153, lat: -27, round })
+    const edits = { added: [v('a', 2), v('b', 1), v('c', null), v('d', 2)], hidden: ['d'] }
+    expect(withTeamVenues(['x'], edits, 2)).toEqual(['x', 'a'])
+    expect(withTeamVenues(['x', 'a'], edits, 2)).toEqual(['x', 'a'])
   })
 })

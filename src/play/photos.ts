@@ -29,8 +29,16 @@ export async function uploadPhoto(
   contentType = 'image/jpeg',
 ): Promise<string> {
   const { error } = await client.storage.from(bucket).upload(path, photo, { contentType, upsert: false })
-  if (error && !/exists|duplicate/i.test(error.message)) throw new Error(error.message)
+  if (error && !/exists|duplicate/i.test(error.message)) throw new Error(uploadProblem(error.message))
   return path
+}
+
+/** Storage's own errors are for developers: say what a player can do about it. */
+export function uploadProblem(message: string): string {
+  // A teammate cast the card or sent the photo first, so the server takes no more files for it.
+  if (/row-level security|unauthorized/i.test(message)) return 'You can no longer send media for this.'
+  if (/fetch|network|load failed|timed? ?out/i.test(message)) return 'It did not upload. Check your signal and try again.'
+  return message
 }
 
 interface Pending {

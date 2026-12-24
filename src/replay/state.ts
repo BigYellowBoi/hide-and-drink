@@ -2,7 +2,7 @@ import type { MovePeriod } from '../hiding/move'
 import type { GameEvent, Team } from '../sync/types'
 import { deriveLobby, type StartedRound } from '../lobby/state'
 import { derivePlay, shadable, type Question } from '../play/state'
-import { deriveCards, type CardsState } from '../cards/state'
+import { deriveCards, zoneMultiplier, type CardsState } from '../cards/state'
 import { buildTimeline, type TimelineItem } from '../play/timeline'
 import { deriveHiding, type ChosenBar } from '../hiding/state'
 import { effectiveEvents } from '../overrides/state'
@@ -25,8 +25,12 @@ export interface ReplayRound {
   events: readonly GameEvent[]
   cards: CardsState
   log: LogEntry[]
+  /** Where they ended up (a Move or a host fix can change it: see barAt). */
   bar: ChosenBar | null
+  /** The first bar they locked in. */
+  firstBar: ChosenBar | null
   hiders: string[]
+  seekers: string[]
 }
 
 export type ReplayStep =
@@ -60,7 +64,9 @@ export function buildReplay(raw: readonly GameEvent[]): Replay {
     const inRound = (seq: number) => seq >= s.seq && seq <= toSeq
     const log = [...play.log, ...cards.log].filter((l) => inRound(l.seq)).sort((a, b) => a.seq - b.seq)
     // Teams as the round started (they swap when it ends).
-    const hiders = deriveLobby(events.filter((e) => e.seq <= s.seq)).players.filter((p) => p.team === 'hiders').map((p) => p.userId)
+    const players = deriveLobby(events.filter((e) => e.seq <= s.seq)).players
+    const onTeam = (team: Team) => players.filter((p) => p.team === team).map((p) => p.userId)
+    const firstPick = upTo.find((e) => e.type === 'bar_chosen' && e.payload.round === started.round)
     rounds.push({
       round: started.round,
       started,
@@ -70,7 +76,9 @@ export function buildReplay(raw: readonly GameEvent[]): Replay {
       cards: { ...cards, played: cards.played.filter((p) => inRound(p.seq)) },
       log,
       bar: deriveHiding(upTo, started.round).bar,
-      hiders,
+      firstBar: firstPick ? deriveHiding([firstPick], started.round).bar : null,
+      hiders: onTeam('hiders'),
+      seekers: onTeam('seekers'),
     })
   })
 
@@ -166,3 +174,11 @@ export function moveAt(round: ReplayRound, seq: number): MovePeriod | null {
   const play = derivePlay(round.events.filter((e) => e.seq <= seq))
   return play.round === round.round ? play.move : null
 }
+
+/** How much Prosperous Home had grown the hiding zone as of a step (seq), as the seekers' map used it. */
+export const zoneGrowthAt = (round: ReplayRound, seq: number): number =>
+  zoneMultiplier(deriveCards(round.events.filter((e) => e.seq <= seq)))
+
+/** The hiders' bar as of a step (seq): before a Move it is the old one. Until they lock one in, the first. */
+export const barAt = (round: ReplayRound, seq: number): ChosenBar | null =>
+  deriveHiding(round.events.filter((e) => e.seq <= seq), round.round).bar ?? round.firstBar

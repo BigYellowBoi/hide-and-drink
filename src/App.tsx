@@ -22,6 +22,8 @@ import { presenceOf } from './sync/presence'
 import { isDevMode } from './hiding/devPosition'
 import { PlaytestTools } from './components/PlaytestTools'
 import { effectiveEvents } from './overrides/state'
+import { refreshPush } from './lib/push'
+import { useArmed } from './lib/useArmed'
 import { buildLabel } from './lib/version'
 
 const transport = supabase ? supabaseTransport(supabase) : null
@@ -48,8 +50,16 @@ function GameScreen({
   // Undone host overrides drop out here, so every screen derives state without them.
   const events = useMemo(() => effectiveEvents(game.events), [game.events])
   const lobby = useMemo(() => deriveLobby(events), [events])
-  const [confirmLeave, setConfirmLeave] = useState(false)
+  const [confirmLeave, setConfirmLeave] = useArmed()
   const [fix, setFix] = useState<FixState>(false)
+  // The sheet belongs to the round or the break it was opened in: when one turns into the other
+  // (found, redone, next round) it closes, instead of jumping back to a different menu.
+  const between = lobby.status === 'round_over'
+  const [fixedBetween, setFixedBetween] = useState(between)
+  if (between !== fixedBetween) {
+    setFixedBetween(between)
+    setFix(false)
+  }
   const [rejoin, setRejoin] = useState<{ busy: boolean; err: string | null }>({ busy: false, err: null })
 
   // Remember this game's code: if the phone ever loses its player session, it can rejoin.
@@ -208,6 +218,11 @@ export default function App() {
   const [saved, setSaved] = useState<SavedGame | null>(null)
 
   const [attempt, setAttempt] = useState(0)
+
+  // The browser may have dropped or rotated this phone's push subscription since last time.
+  useEffect(() => {
+    if (transport) void refreshPush(transport).catch(() => {})
+  }, [])
 
   const enter = (id: string | null) => {
     writeLocal(GAME_KEY, id)

@@ -83,7 +83,7 @@ select is(
 );
 
 select public._append_event(pg_temp.gid(), 'card_played', '{"card":{"category":"curse","name":"Curse of the Spotty Memory"}}'::jsonb);
-select is((select audience::text || '|' || title from pg_temp.last_alert()), 'seekers|Curse: Curse of the Spotty Memory', 'a curse alerts the seekers');
+select is((select audience::text || '|' || title from pg_temp.last_alert()), 'seekers|Curse of the Spotty Memory', 'a curse alerts the seekers');
 
 select set_config('test.n', (select count(*)::text from public.push_outbox), true);
 select public._append_event(pg_temp.gid(), 'card_played', '{"card":{"category":"powerup","name":"Veto"}}'::jsonb);

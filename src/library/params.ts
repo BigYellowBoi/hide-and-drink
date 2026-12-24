@@ -1,3 +1,5 @@
+import { TYPE_NAMES } from '../play/state'
+
 /**
  * The card params the app's code reads, per behaviour, so the card editor can show real
  * fields instead of raw JSON. This describes code (what play_card and the phones act on),
@@ -16,7 +18,12 @@ export interface ParamField {
   /** Only shown (and kept) when this returns true for the current params. */
   when?: (p: Record<string, unknown>) => boolean
   hint?: string
+  /** int: the largest value (default 10; metres go higher). */
+  max?: number
 }
+
+/** Distances a card can set, in metres. */
+const MAX_M = 50_000
 
 export const BEHAVIOURS: { id: string; label: string; hint: string }[] = [
   { id: 'text', label: 'Text', hint: 'Do what the card says. Nothing to track.' },
@@ -50,7 +57,7 @@ const BY_BEHAVIOUR: Record<string, ParamField[]> = {
       ],
       hint: 'While it runs, the app asks for a drink photo with every question (Happy Hour)',
     },
-    { key: 'plague_radius_m', label: 'No questions within (m) of one asked', kind: 'int', hint: 'While it runs, each question leaves a circle the seekers must leave first (Plagued World)' },
+    { key: 'plague_radius_m', label: 'No questions within (m) of one asked', kind: 'int', max: MAX_M, hint: 'While it runs, each question leaves a circle the seekers must leave first (Plagued World)' },
   ],
   until_cleared: [
     { key: 'blocks_questions', label: 'Blocks questions until done', kind: 'bool' },
@@ -95,7 +102,7 @@ const BY_BEHAVIOUR: Record<string, ParamField[]> = {
       when: (p) => p.action === 'move',
       hint: 'Seekers frozen and hide timer paused this long. Empty: done once the new bar is locked in',
     },
-    { key: 'radius_m', label: 'Within (m) of the old bar', kind: 'int', when: (p) => p.action === 'move', hint: 'Empty: anywhere' },
+    { key: 'radius_m', label: 'Within (m) of the old bar', kind: 'int', max: MAX_M, when: (p) => p.action === 'move', hint: 'Empty: anywhere' },
     { key: 'discard_hand', label: 'Discard the rest of the hand', kind: 'bool', when: (p) => p.action === 'move' },
   ],
   question_ban: [
@@ -200,13 +207,13 @@ export const COMMON_FIELDS: ParamField[] = [
 
 export const fieldsFor = (behaviour: string): ParamField[] => [...(BY_BEHAVIOUR[behaviour] ?? []), ...COMMON_FIELDS]
 
-const KNOWN = new Set(
-  [...Object.values(BY_BEHAVIOUR).flat(), ...COMMON_FIELDS].map((f) => f.key),
-)
-
-/** Params the editor has no field for, kept as raw JSON. */
-export function otherParams(params: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(params).filter(([k]) => !KNOWN.has(k)))
+/**
+ * Params the editor has no field for on this kind of card, kept as raw JSON. A key another
+ * behaviour has a field for still counts (Unguided Tourist's radius_m, which Move also uses).
+ */
+export function otherParams(params: Record<string, unknown>, behaviour: string): Record<string, unknown> {
+  const own = new Set(fieldsFor(behaviour).map((f) => f.key))
+  return Object.fromEntries(Object.entries(params).filter(([k]) => !own.has(k)))
 }
 
 const empty = (v: unknown) =>
@@ -214,10 +221,11 @@ const empty = (v: unknown) =>
 
 /**
  * The params to save: the shown fields for this behaviour (empty ones dropped), plus the
- * other keys. Known keys that don't apply to this behaviour are dropped.
+ * other keys. A key with a field is always read from its field.
  */
 export function buildParams(behaviour: string, params: Record<string, unknown>, other: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...other }
+  for (const f of fieldsFor(behaviour)) delete out[f.key]
   for (const f of fieldsFor(behaviour)) {
     if (f.when && !f.when(params)) continue
     const v = params[f.key]
@@ -236,10 +244,13 @@ export function paramProblem(behaviour: string, params: Record<string, unknown>)
       continue
     }
     if ((f.kind === 'minutes' || f.kind === 'number') && !(typeof v === 'number' && v > 0)) return `${f.label}: must be above 0.`
-    if (f.kind === 'int' && !(typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 10))
-      return `${f.label}: a whole number up to 10.`
+    if (f.kind === 'int' && !(typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= (f.max ?? 10)))
+      return `${f.label}: a whole number up to ${f.max ?? 10}.`
     if (f.key === 'draw' && v === 0) return 'Draw: at least 1.'
     if ((f.key === 'count' || f.key === 'dice') && v === 0) return `${f.label}: at least 1.`
+    const types = Object.keys(TYPE_NAMES).length
+    if (behaviour === 'question_ban' && f.key === 'count' && params.distinct_types === true && Number(v) > types)
+      return `${f.label}: at most ${types} when each is from a different type.`
     if (f.key === 'reward_multiplier' && typeof v === 'number' && v < 1) return 'Reward multiplier: at least 1.'
     if (f.key === 'wheel_options' && Array.isArray(v) && v.length < 2) return 'Wheel options: at least 2.'
   }

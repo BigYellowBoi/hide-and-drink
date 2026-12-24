@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GameEvent } from '../sync/types'
-import { buildReplay, roundAt, shadableAt, stepAt, trackAt } from './state'
+import { barAt, buildReplay, roundAt, shadableAt, stepAt, trackAt } from './state'
 import { gameSummary, zipMediaPath } from './summary'
 import { gameTeams, gameWinner, playtestLabel, storageLabel } from './pastGames'
 import { eventsJson, zipName } from './download'
@@ -79,6 +79,18 @@ describe('replay', () => {
     expect(r.end).toBe(T0 + 75 * 60_000)
   })
 
+  it('shows the old bar until the hiders move to a new one', () => {
+    const events = game()
+    const at = events.findIndex((e) => e.type === 'question_answered') + 1
+    const moved = [
+      ...events.slice(0, at),
+      ev('bar_chosen', { round: 1, venue_id: 'v2', name: 'New Bar', lng: 153.03, lat: -27.46, radius_m: 100 }, 45, 'hiders'),
+      ...events.slice(at),
+    ].map((e, i) => ({ ...e, seq: i + 1 }))
+    const round = buildReplay(moved).rounds[0]
+    expect([barAt(round, 4), barAt(round, at), barAt(round, at + 1)].map((b) => b?.name)).toEqual(['The Bar', 'The Bar', 'New Bar'])
+    expect(round.seekers).toEqual(['s'])
+  })
   it('finds the step and round showing at a time', () => {
     const r = buildReplay(game())
     expect(stepAt(r.steps, T0 - 1)).toBe(-1)

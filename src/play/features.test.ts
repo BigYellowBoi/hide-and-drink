@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AreaCollection } from '../map/playArea'
 import { distanceTo, layerLookup, shadingBounds, type PackFeature } from './features'
 import type { Area, LngLat } from './geo'
-import { shade, suggestAnswer, type PackContext } from './shading'
+import { answerAt, shade, suggestAnswer, type PackContext } from './shading'
 import { answerText, questionLabel, questionText, type Question } from './state'
 
 // A 4 km square around (153.0, -27.5). Lon 0.01 deg ~ 987 m, lat 0.01 deg ~ 1113 m here.
@@ -195,6 +195,53 @@ describe('shade (stage 2 types)', () => {
     expect(inside(r, [153.0, -27.485])).toBe(true)
     expect(inside(r, [153.0, -27.497])).toBe(true)
     expect(inside(r, [153.0, -27.503])).toBe(false)
+  })
+
+  it('matching lines: a bar near a corner is never ruled out by its own true answer', () => {
+    // Two streets crossing at a shared corner; the first has no corner point of its own nearby.
+    const corner: LngLat = [152.9953, -27.4951]
+    const streets = [
+      line('streets', 'Cross St', [[152.9871, -27.4951], corner, [153.0127, -27.4951]]),
+      line('streets', 'Up St', [[152.9953, -27.5083], corner, [152.9953, -27.4869]]),
+    ]
+    const c: PackContext = { layer: layerLookup(streets), bounds: shadingBounds(playArea), barRadiusM: 100 }
+    const ask = (id: string, answer: string | null = null) =>
+      q('matching', { label: 'Street', center: C, layer: 'streets', feature_id: id }, answer)
+    const regions = ['Cross St', 'Up St'].map((id) => ({
+      id,
+      same: shade(playArea, [ask(id, 'same')], c).remaining,
+      different: shade(playArea, [ask(id, 'different')], c).remaining,
+    }))
+    const wrong: string[] = []
+    // Every 7 m or so around the corner, skipping spots within a metre of a tie.
+    for (let x = -60; x <= 60; x += 7)
+      for (let y = -60; y <= 60; y += 7) {
+        if (Math.abs(Math.abs(x) - Math.abs(y)) < 1) continue
+        const p: LngLat = [corner[0] + x / 98_740, corner[1] + y / 111_320]
+        for (const r of regions) {
+          const answer = answerAt(ask(r.id), p, c.layer) as 'same' | 'different'
+          if (!inside(r[answer], p)) wrong.push(`${r.id} ${answer} ${x},${y}`)
+        }
+      }
+    expect(wrong).toEqual([])
+  })
+
+  it('matching areas: water between suburbs counts for the nearest one', () => {
+    const c: PackContext = {
+      layer: layerLookup([
+        poly('suburbs', 'Westbank', sq(152.97, -27.53, 152.999, -27.47)),
+        poly('suburbs', 'Eastbank', sq(153.001, -27.53, 153.03, -27.47)),
+      ]),
+      bounds: shadingBounds(playArea),
+      barRadiusM: 100,
+    }
+    const west = (a: string) => shade(playArea, [matchSuburb('Westbank', a)], c).remaining
+    expect(inside(west('same'), [152.9995, -27.5])).toBe(true) // floating bar, west side of the river
+    expect(inside(west('same'), [152.99, -27.5])).toBe(true)
+    expect(inside(west('same'), [153.0005, -27.5])).toBe(false)
+    expect(inside(west('same'), [153.002, -27.5])).toBe(false)
+    expect(inside(west('different'), [152.9995, -27.5])).toBe(true) // never rules out what it isn't sure of
+    expect(inside(west('different'), [152.99, -27.5])).toBe(false)
   })
 
   it('measuring: circle around the target at the seekers\' distance', () => {

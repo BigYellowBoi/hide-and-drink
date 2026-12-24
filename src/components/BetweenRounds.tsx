@@ -3,6 +3,7 @@ import type { GameSync } from '../sync/engine'
 import type { GameEvent, Team } from '../sync/types'
 import type { LobbyPlayer, LobbyState } from '../lobby/state'
 import { startBlockers } from '../lobby/state'
+import { useArmed } from '../lib/useArmed'
 import { describeCode, describeError } from '../lobby/messages'
 import { deriveRounds, formatDuration, names, sides, type RoundScore } from '../rounds/state'
 import { derivePlay } from '../play/state'
@@ -64,7 +65,7 @@ export function Standings({ rounds, players, winners }: { rounds: ReturnType<typ
             <strong>{names(s.players)}</strong>
             <span className="muted small">
               {' '}
-              {s.rounds.length ? `hid round${s.rounds.length > 1 ? 's' : ''} ${s.rounds.join(', ')}` : 'hasn\'t hidden yet'}
+              {s.rounds.length ? `hid round${s.rounds.length > 1 ? 's' : ''} ${s.rounds.join(', ')}` : s.players.length > 1 ? "haven't hidden yet" : "hasn't hidden yet"}
             </span>
           </span>
           <span className="standing-time">{formatDuration(s.totalS)}</span>
@@ -82,7 +83,7 @@ export function BetweenRounds({ sync, lobby, events, userId, canAct, fix, setFix
   const rounds = useMemo(() => deriveRounds(events), [events])
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [confirmEnd, setConfirmEnd] = useState(false)
+  const [confirmEnd, setConfirmEnd] = useArmed()
   const roundNo = lobby.started?.round ?? 0
   const last = rounds.rounds.find((r) => r.round === roundNo) ?? null
   const me = lobby.players.find((p) => p.userId === userId) ?? null
@@ -146,7 +147,7 @@ export function BetweenRounds({ sync, lobby, events, userId, canAct, fix, setFix
         ) : last.voided ? (
           <>
             <h2>Round {roundNo} will be played again</h2>
-            <p className="muted">The host redid it: it doesn't count. {names(last.hiders)} hide again.</p>
+            <p className="muted">The host redid it: it doesn't count. {names(last.hiders)} {last.hiders.length === 1 ? 'hides' : 'hide'} again.</p>
           </>
         ) : (
           <>
@@ -172,7 +173,7 @@ export function BetweenRounds({ sync, lobby, events, userId, canAct, fix, setFix
       <section className="card">
         <h2>Round {roundNo + 1} teams</h2>
         <p className="muted small-note team-hint">
-          Roles have swapped. {isHost ? 'Tap a name to move them.' : 'Tap your name to switch team.'}
+          {last?.voided ? 'Same teams again.' : 'Roles have swapped.'} {isHost ? 'Tap a name to move them.' : 'Tap your name to switch team.'}
         </p>
         <div className="team-lists">
           {TEAMS.map((t) => {

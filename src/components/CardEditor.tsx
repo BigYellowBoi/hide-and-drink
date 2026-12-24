@@ -133,7 +133,7 @@ export function CardEditor({ transport, card, categories, defaultCategory, onClo
     card ? draftOf(card) : blank(defaultCategory && active.some((c) => c.id === defaultCategory) ? defaultCategory : (active[0]?.id ?? '')),
   )
   const [otherText, setOtherText] = useState(() => {
-    const o = otherParams(card?.params ?? {})
+    const o = otherParams(card?.params ?? {}, card?.behaviour ?? 'text')
     return Object.keys(o).length ? JSON.stringify(o, null, 2) : ''
   })
   const [busy, setBusy] = useState(false)

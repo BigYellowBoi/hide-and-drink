@@ -21,7 +21,10 @@ export function DrinkNotice({ gameId, cards, team, now }: { gameId: string; card
       return []
     }
   })
-  const shown = cards.played.filter((p) => drinkTeams(p).length > 0 && now - p.playedAt < SHOW_MS && !seen.includes(p.instanceId))
+  const vetoed = new Set(cards.vetoes.map((v) => v.instanceId))
+  const shown = cards.played.filter(
+    (p) => drinkTeams(p).length > 0 && now - p.playedAt < SHOW_MS && !seen.includes(p.instanceId) && !vetoed.has(p.instanceId),
+  )
   if (!shown.length) return null
   const done = (id: string) => {
     const next = [...seen, id].slice(-50)

@@ -4,7 +4,7 @@ import type { GameSync } from '../sync/engine'
 import type { LobbyState } from '../lobby/state'
 import { describeError } from '../lobby/messages'
 import type { PlayState } from '../play/state'
-import { outcomeText, questionLabel } from '../play/state'
+import { answerChoices, outcomeText, questionLabel } from '../play/state'
 import type { CardsState } from '../cards/state'
 import { cardOf } from '../cards/state'
 import type { LayerLookup } from '../play/features'
@@ -12,7 +12,7 @@ import { featureId } from '../play/features'
 import type { Team } from '../sync/types'
 import { usePosition } from '../hiding/usePosition'
 import { isDevMode } from '../hiding/devPosition'
-import { availableOverrides, needsHiderApproval, optionOf, type OverrideOption } from '../overrides/catalogue'
+import { availableOverrides, needsHiderApproval, optionOf, readyToSend, withShownDefaults, type OverrideOption } from '../overrides/catalogue'
 import type { OverrideRequest, OverridesState } from '../overrides/state'
 import { formatDuration, names, type RoundScore } from '../rounds/state'
 
@@ -64,11 +64,50 @@ function Text({ label, value, onChange, max = 120 }: { label: string; value: str
 }
 
 function Num({ label, value, onChange, min, max }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number }) {
+  // What's typed, kept as text: an empty or half-typed box must not jump to 0.
+  const [text, setText] = useState(String(value))
   return (
     <label className="fix-field">
       <span>{label}</span>
-      <input type="number" inputMode="numeric" value={value} min={min} max={max} onChange={(e) => onChange(Number(e.target.value))} />
+      <input
+        type="number"
+        inputMode="decimal"
+        value={text}
+        min={min}
+        max={max}
+        onChange={(e) => {
+          setText(e.target.value)
+          const n = Number(e.target.value)
+          if (e.target.value !== '' && Number.isFinite(n)) onChange(n)
+        }}
+        onBlur={() => setText(String(value))}
+      />
     </label>
+  )
+}
+
+/** Minutes to add or take away: phone number pads have no minus key. */
+function AddMinutes({ seconds, onChange }: { seconds: number; onChange: (s: number) => void }) {
+  const [sign, setSign] = useState(seconds < 0 ? -1 : 1)
+  const size = Math.abs(seconds)
+  return (
+    <>
+      <label className="fix-field">
+        <span>Time</span>
+        <select
+          value={sign}
+          onChange={(e) => {
+            const s = Number(e.target.value)
+            setSign(s)
+            onChange(s * size)
+          }}
+        >
+          <option value={1}>Add</option>
+          <option value={-1}>Take away</option>
+        </select>
+      </label>
+      <Num label="Minutes" value={size / 60} min={0} max={600} onChange={(v) => onChange(sign * Math.round(Math.abs(v) * 60))} />
+    </>
   )
 }
 
@@ -138,6 +177,9 @@ export function FixSomething({ sync, lobby, play, cards, overrides, userId, team
     .map((p) => ({ value: p.id, label: `${p.team === 'hiders' ? 'Hiders' : 'Seekers'}: ${p.kind === 'evidence' ? 'photo for' : p.cost} ${p.label}` }))
   const players = lobby.players.map((p) => ({ value: p.userId, label: `${p.name} (${p.team ?? 'no team'})` }))
 
+  // The exact answers the app shades from; free text only where the answer is free text.
+  const answers: Opt[] = answerChoices(qs.find((q) => q.id === params.question_id)).map(([value, label]) => ({ value, label }))
+
   const form = (o: OverrideOption) => {
     switch (o.kind) {
       case 'cancel_penalty':
@@ -159,9 +201,9 @@ export function FixSomething({ sync, lobby, play, cards, overrides, userId, team
           timer === 'answer'
             ? qOpt((q) => q.answer === null && q.closedBy === null)
             : timer === 'effect'
-              ? effects.filter((x) => x.e.endsAt !== null).map(({ value, label }) => ({ value, label }))
+              ? effects.filter((x) => x.e.endsAt !== null && ['active', 'clear_requested'].includes(x.e.status)).map(({ value, label }) => ({ value, label }))
               : timer === 'followup'
-                ? effects.filter((x) => x.e.followupEndsAt !== null).map(({ value, label }) => ({ value, label }))
+                ? effects.filter((x) => x.e.followupEndsAt !== null && ['active', 'clear_requested'].includes(x.e.status)).map(({ value, label }) => ({ value, label }))
                 : timer === 'veto_lock'
                   ? cards.vetoes.map((v) => ({ value: v.instanceId, label: `Veto of ${v.name}` }))
                   : []
@@ -187,12 +229,15 @@ export function FixSomething({ sync, lobby, play, cards, overrides, userId, team
                 { value: 'add', label: 'Add or take away time' },
                 { value: 'pause', label: 'Pause' },
                 { value: 'resume', label: 'Resume' },
-                { value: 'end', label: timer === 'hiding' ? 'End now (start seeking)' : 'End now' },
+                // Once seeking, ending the hiding period again means nothing.
+                ...(timer === 'hiding' && lobby.status === 'seeking'
+                  ? []
+                  : [{ value: 'end', label: timer === 'hiding' ? 'End now (start seeking)' : 'End now' }]),
               ]}
               onChange={(v) => set('op', v)}
             />
             {(params.op ?? 'add') === 'add' && (
-              <Num label="Minutes (negative takes time away)" value={Number(params.seconds ?? 300) / 60} min={-600} max={600} onChange={(v) => set('seconds', Math.round(v * 60))} />
+              <AddMinutes seconds={Number(params.seconds ?? 300)} onChange={(s) => set('seconds', s)} />
             )}
           </>
         )
@@ -215,8 +260,12 @@ export function FixSomething({ sync, lobby, play, cards, overrides, userId, team
       case 'set_answer':
         return (
           <>
-            <Pick label="Question" value={String(params.question_id ?? '')} options={qOpt(() => true)} onChange={(v) => set('question_id', v)} />
-            <Text label="Answer (as the hider would say it)" value={String(params.answer ?? '')} max={500} onChange={(v) => set('answer', v)} />
+            <Pick label="Question" value={String(params.question_id ?? '')} options={qOpt(() => true)} onChange={(v) => setParams({ question_id: v })} />
+            {answers.length ? (
+              <Pick label="Answer" value={String(params.answer ?? '')} options={answers} onChange={(v) => set('answer', v)} />
+            ) : (
+              <Text label="Answer (as the hider would say it)" value={String(params.answer ?? '')} max={500} onChange={(v) => set('answer', v)} />
+            )}
           </>
         )
       case 'void_answer':
@@ -256,7 +305,7 @@ export function FixSomething({ sync, lobby, play, cards, overrides, userId, team
           </>
         )
       case 'clear_effect':
-        return <Pick label="Curse" value={String(params.effect_id ?? '')} options={effects.filter((x) => x.e.status === 'active' || x.e.status === 'clear_requested')} onChange={(v) => set('effect_id', v)} />
+        return <Pick label="Curse" value={String(params.effect_id ?? '')} options={effects.filter((x) => x.e.status === 'active' || x.e.status === 'clear_requested' || x.e.status === 'awaiting_seekers')} onChange={(v) => set('effect_id', v)} />
       case 'reinstate_effect':
         return (
           <>
@@ -313,7 +362,7 @@ export function FixSomething({ sync, lobby, play, cards, overrides, userId, team
                 .map((r) => ({ value: String(r.round), label: `Round ${r.round}: ${names(r.hiders)} · ${formatDuration(r.totalS)}` }))}
               onChange={(v) => set('round', v ? Number(v) : undefined)}
             />
-            <Num label="Minutes (negative takes time away)" value={Number(params.seconds ?? 0) / 60} min={-600} max={600} onChange={(v) => set('seconds', Math.round(v * 60))} />
+            <AddMinutes seconds={Number(params.seconds ?? 0)} onChange={(s) => set('seconds', s)} />
           </>
         )
       case 'redo_round':
@@ -329,7 +378,7 @@ export function FixSomething({ sync, lobby, play, cards, overrides, userId, team
           <Pick
             label="Fix to undo"
             value={String(params.override_id ?? '')}
-            options={overrides.overrides.filter((x) => !x.undone).map((x) => ({ value: x.id, label: x.detail ?? x.summary }))}
+            options={overrides.overrides.filter((x) => x.undoable).map((x) => ({ value: x.id, label: x.detail ?? x.summary }))}
             onChange={(v) => set('override_id', v)}
           />
         )
@@ -337,8 +386,12 @@ export function FixSomething({ sync, lobby, play, cards, overrides, userId, team
   }
 
   // ask_question sends this phone's position for the map data.
-  const sendParams = option?.kind === 'ask_question' && pos.fix ? { ...params, params: { center: [pos.fix.lng, pos.fix.lat] } } : params
+  const shownParams = option ? withShownDefaults(option.kind, params, cards.handLimit) : params
+  const sendParams = option?.kind === 'ask_question' && pos.fix ? { ...shownParams, params: { center: [pos.fix.lng, pos.fix.lat] } } : shownParams
   const toHiders = option && !request && needsHiderApproval(option, isHider, params)
+  /** A private fix goes to the hiders with no details: they pick them. */
+  const outgoing = toHiders && option.private ? {} : sendParams
+  const ready = option !== null && option !== undefined && ((toHiders && option.private) || readyToSend(option.kind, sendParams))
 
   return createPortal(
     <div className="info-backdrop" onClick={onClose}>
@@ -406,8 +459,8 @@ export function FixSomething({ sync, lobby, play, cards, overrides, userId, team
                 </button>
               )}
               <button
-                disabled={busy || !canAct || (!request && !reason.trim())}
-                onClick={() => void submit(toHiders && option.private ? {} : sendParams)}
+                disabled={busy || !canAct || !ready || (!request && !reason.trim())}
+                onClick={() => void submit(outgoing)}
               >
                 {busy ? 'Saving…' : toHiders ? 'Ask the hiders' : option.kind === 'undo' ? 'Ask both teams' : 'Do it'}
               </button>
@@ -446,7 +499,7 @@ function BarFields({
     <>
       <label className="fix-field">
         <span>Find a bar</span>
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name" />
+        <input value={search} maxLength={60} onChange={(e) => setSearch(e.target.value)} placeholder="Name" />
       </label>
       {matches.map((m) => (
         <button key={m.id} className={`fix-option${params.venue_id === m.id ? ' on' : ''}`} onClick={() => setParams({ venue_id: m.id })}>

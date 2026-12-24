@@ -20,12 +20,14 @@ import {
   type PendingDraw,
 } from '../cards/state'
 import { supabase } from '../lib/supabase'
+import { loadUntilDone } from '../lib/retry'
 import { loadQuestionTypes, optionLabel, type QuestionType } from '../play/questionTypes'
 import { isSupportedType, typeName } from '../play/state'
 import { describeError } from '../lobby/messages'
 import type { GameSync } from '../sync/engine'
 import { PrivateLabel } from './PrivateLabel'
 import { CardFace } from './CardFace'
+import { minutesText } from '../lib/duration'
 import { SlideToConfirm } from './SlideToConfirm'
 import { useMediaPick } from './useProofPhoto'
 
@@ -67,11 +69,15 @@ function Hand({ sync, cards, canAct, ctx }: Props & { ctx: CastContext }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   /** Picks for cards that need them: hand cards (duplicate, discard) or questions (ban). */
-  const [picks, setPicks] = useState<string[]>([])
+  const [picked, setPicked] = useState<{ card: string | null; ids: string[] }>({ card: null, ids: [] })
   const hand = cards.hand
   const current = hand.find((c) => c.instanceId === selected) ?? hand[0] ?? null
   const def = current ? cardOf(cards, current.cardId) : null
   const choice = def ? castChoice(def) : { kind: 'none' as const }
+  // Only picks made for this card, and only cards still in the hand: a teammate can play one meanwhile.
+  const fromHand = choice.kind === 'target' || choice.kind === 'discard' || choice.kind === 'bonuses'
+  const picks = picked.card === current?.instanceId ? picked.ids.filter((id) => !fromHand || hand.some((c) => c.instanceId === id)) : []
+  const setPicks = (ids: string[]) => setPicked({ card: current?.instanceId ?? null, ids })
   const blocker = def
     ? castBlocker(def, {
         pendingQuestion: ctx.pendingQuestion,
@@ -149,7 +155,7 @@ function Hand({ sync, cards, canAct, ctx }: Props & { ctx: CastContext }) {
       </h2>
       {handBonusS(cards) > 0 && (
         <p className="ok small-note">
-          Time bonus in hand: +{Math.round(handBonusS(cards) / 60)} min. Counts if you still hold it when the round ends.
+          Time bonus in hand: +{minutesText(handBonusS(cards))}. Counts if you still hold it when the round ends.
         </p>
       )}
       {cards.nextRewardMultiplier !== 1 && (
@@ -351,9 +357,8 @@ function BanPicker({
   const [types, setTypes] = useState<QuestionType[] | null>(null)
   useEffect(() => {
     if (!supabase) return
-    loadQuestionTypes(supabase, city)
-      .then(setTypes)
-      .catch(() => setTypes([]))
+    const client = supabase
+    return loadUntilDone(() => loadQuestionTypes(client, city), setTypes)
   }, [city])
   const banned = bannedSet(cards)
   const pickedTypes = new Set(picks.map((k) => k.split(':')[0]))
@@ -401,13 +406,15 @@ function BanPicker({
 /** "Keep 1 of 3": pick the cards to keep; if the hand would overflow, pick hand cards to discard. */
 function DrawChooser({ sync, cards, draw, canAct }: Props & { draw: PendingDraw }) {
   const [keep, setKeep] = useState<string[]>([])
-  const [discard, setDiscard] = useState<string[]>([])
+  const [discarding, setDiscard] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const overflow = Math.max(0, cards.hand.length + draw.pick - cards.handLimit)
-  const ready = keep.length === draw.pick && discard.length === overflow
   // To make room the hider can throw away a card from the hand or one just kept from this draw.
   const kept = draw.cards.filter((c) => keep.includes(c.instanceId))
+  // A teammate can play a card picked here meanwhile: it's gone, and there may be room again.
+  const discard = overflow ? discarding.filter((id) => keep.includes(id) || cards.hand.some((c) => c.instanceId === id)) : []
+  const ready = keep.length === draw.pick && discard.length === overflow
   const setKept = (next: string[]) => {
     setKeep(next)
     setDiscard((d) => d.filter((id) => next.includes(id) || cards.hand.some((h) => h.instanceId === id)))
@@ -463,7 +470,7 @@ function DrawChooser({ sync, cards, draw, canAct }: Props & { draw: PendingDraw 
                 size="small"
                 tag={discard.includes(c.instanceId) ? 'Discard' : kept.includes(c) ? 'New' : undefined}
                 selected={discard.includes(c.instanceId)}
-                onClick={() => setDiscard((d) => toggle(d, c.instanceId, overflow))}
+                onClick={() => setDiscard(toggle(discard, c.instanceId, overflow))}
               />
             ))}
           </div>
@@ -478,7 +485,9 @@ function DrawChooser({ sync, cards, draw, canAct }: Props & { draw: PendingDraw 
               : `Keep ${draw.pick === 1 ? 'this card' : 'these cards'}`
             : keep.length < draw.pick
               ? `Pick ${draw.pick - keep.length} more`
-              : `Pick ${overflow - discard.length} to discard`}
+              : discard.length > overflow
+                ? `Untick ${discard.length - overflow} to keep`
+                : `Pick ${overflow - discard.length} to discard`}
       </button>
       <p className="muted small">The rest go to the discard pile.</p>
       {err && <p className="bad">{err}</p>}

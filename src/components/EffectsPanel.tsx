@@ -36,6 +36,7 @@ import type { Team } from '../sync/types'
 import { CardFace } from './CardFace'
 import { BanList, CardUtility, VetoButton, VetoSummary } from './CardExtras'
 import { useProofPhoto } from './useProofPhoto'
+import { minutesText } from '../lib/duration'
 import { PhotoThumb } from './PhotoThumb'
 import { TriviaBox } from './TriviaBox'
 
@@ -50,7 +51,7 @@ interface Props {
   nameOf: (userId: string | null) => string
 }
 
-const minutes = (s: number | null) => (s ? `${Math.round(s / 60)} min` : '')
+const minutes = (s: number | null) => (s ? minutesText(s) : '')
 
 /** Cards in play: curses with timers or We did it, then what's been played. The blocked, locked and moving banners live in Round's pinned stack. */
 export function EffectsPanel(props: Props) {
@@ -128,10 +129,10 @@ export function BlockedBanner({
 }
 
 /** One yellow banner per thing curses block besides questions (params.blocks, e.g. transport). */
-export function OtherBlockedBanners({ cards, team, onOpen }: { cards: CardsState; team: Team; onOpen?: () => void }) {
+export function OtherBlockedBanners({ cards, team, now, onOpen }: { cards: CardsState; team: Team; now: number; onOpen?: () => void }) {
   return (
     <>
-      {otherBlocks(cards).map(([what, effects]) => (
+      {otherBlocks(cards, now).map(([what, effects]) => (
         <BlockedBanner key={what} what={what} effects={effects} team={team} onOpen={onOpen} />
       ))}
     </>

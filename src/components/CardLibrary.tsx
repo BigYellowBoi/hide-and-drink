@@ -103,7 +103,7 @@ export function CardLibrary({ transport, library, loadError, canAct, onClose, de
         </button>
         <span className="editor-title">{isDeck ? 'Deck' : 'Card library'}</span>
         <span className="editor-km">
-          {isDeck ? `${totals.total} cards` : `${cards.filter((c) => c.active).length} cards`}
+          {isDeck ? `${totals.total} card${totals.total === 1 ? '' : 's'}` : `${cards.filter((c) => c.active).length} cards`}
           {draft.saving && <span className="muted"> · saving</span>}
         </span>
       </header>
@@ -320,11 +320,9 @@ function useDeckDraft(props: DeckProps | undefined, cards: LibraryCard[], onErro
     if (!d || !save) return
     inFlight.current = true
     setSaving(true)
-    let failed = false
     try {
       await save(d.deck)
     } catch (e) {
-      failed = true
       onError(describeError(e))
       if (latest.current === d) {
         setDraft(null)
@@ -334,8 +332,8 @@ function useDeckDraft(props: DeckProps | undefined, cards: LibraryCard[], onErro
       inFlight.current = false
       setSaving(false)
     }
-    // Taps made while that save was out: send the newest deck now.
-    if (!failed && latest.current && latest.current !== d && !timer.current) void flushRef.current()
+    // Taps made while that save was out (even one that failed): send the newest deck now.
+    if (latest.current && latest.current !== d && !timer.current) void flushRef.current()
   }
   const flushRef = useRef(flush)
   useEffect(() => {

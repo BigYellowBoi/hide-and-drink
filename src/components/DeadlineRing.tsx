@@ -14,7 +14,9 @@ interface Props {
  * the last ten seconds, then "Late" with the time past the deadline counting up.
  */
 export function DeadlineRing({ endsAt, totalS, now, size = 64 }: Props) {
-  const left = endsAt - now
+  // A question lands between two ticks of now: without this a fresh 5:00 deadline reads 5:01.
+  const over = endsAt - now - totalS * 1000
+  const left = over > 0 && over < 1500 ? totalS * 1000 : endsAt - now
   const frac = totalS > 0 ? Math.max(0, Math.min(1, left / (totalS * 1000))) : 0
   const r = size / 2 - 4
   const c = 2 * Math.PI * r

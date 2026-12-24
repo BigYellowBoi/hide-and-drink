@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import type { GameSync } from '../sync/engine'
 import type { Team } from '../sync/types'
+import { loadUntilDone } from '../lib/retry'
 import { supabase } from '../lib/supabase'
 import { isBuiltIn, listPlayAreas, madeBy, type PlayAreaSummary } from '../lobby/playAreas'
 import { describeCode, describeError } from '../lobby/messages'
@@ -59,16 +60,14 @@ export function Lobby({ sync, transport, lobby, userId, canAct, presence }: Prop
     return () => clearTimeout(t)
   }, [removing])
 
-  // Everyone loads the saved areas (to preview the chosen one); reload when the host picks one
-  // this phone hasn't seen yet (just saved).
+  // Everyone loads the saved areas (to preview the chosen one), again each time the host picks
+  // or saves one: a redrawn area keeps its id, so its old shape would stay on the other phones.
   const current = areas?.find((a) => a.id === lobby.playAreaId) ?? null
-  const missing = areas !== null && lobby.playAreaId !== null && current === null
   useEffect(() => {
-    if (!supabase || (areas && !missing) || !canAct) return
-    listPlayAreas(supabase, lobby.city)
-      .then(setAreas)
-      .catch((e: unknown) => setErr(describeError(e)))
-  }, [lobby.city, areas, missing, canAct])
+    if (!supabase || !canAct) return
+    const client = supabase
+    return loadUntilDone(() => listPlayAreas(client, lobby.city), setAreas)
+  }, [lobby.city, lobby.playAreaSeq, canAct])
 
   const run = async (fn: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true)
@@ -91,8 +90,8 @@ export function Lobby({ sync, transport, lobby, userId, canAct, presence }: Prop
 
   const unassigned = lobby.players.filter((p) => !p.team)
 
-  const savePlayArea = async (d: PlayAreaDraft) => {
-    const ok = await run(() =>
+  const savePlayArea = (d: PlayAreaDraft) =>
+    run(() =>
       sync.action('save_play_area', {
         p_name: d.name,
         p_geojson: d.area,
@@ -100,9 +99,6 @@ export function Lobby({ sync, transport, lobby, userId, canAct, presence }: Prop
         p_source: d.source,
       }),
     )
-    if (ok) setAreas(null) // refetch with the new polygon
-    return ok
-  }
 
   const canRemove = (p: LobbyPlayer) => isHost && !p.isHost
   const removeButton = (p: LobbyPlayer) => {
@@ -373,7 +369,7 @@ function DeckSummary({
       ) : (
         <>
           <p className="deck-total">
-            {totals.total} cards{preset ? <span className="muted"> · {preset.name}</span> : null}
+            {totals.total} card{totals.total === 1 ? '' : 's'}{preset ? <span className="muted"> · {preset.name}</span> : null}
           </p>
           <ul className="deck-cats">
             {library.categories

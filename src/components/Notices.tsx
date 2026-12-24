@@ -65,7 +65,11 @@ export function SeekerNotices({
   const curses = cards.played.filter((p) => {
     if (p.card.category !== 'curse' || now - p.playedAt >= SHOW_MS || seen.includes(`c:${p.instanceId}`)) return false
     if (drinkTeams(p).length > 0) return false
+    // A teammate vetoed it already: nothing left to do about it.
+    if (cards.vetoes.some((v) => v.instanceId === p.instanceId)) return false
     const effect = p.effectId ? cards.effects.find((e) => e.id === p.effectId) : null
+    // Done already: the "is cleared" box says it.
+    if (effect?.status === 'cleared') return false
     // Curses the seekers confirm first ("does it apply?") already had their own box.
     return effect?.status !== 'awaiting_seekers' && !effect?.seekerConfirm
   })

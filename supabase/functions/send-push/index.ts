@@ -59,7 +59,9 @@ Deno.serve(async (req) => {
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
           TTL: 600,
           urgency: 'high',
-          topic: alert.tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32),
+          // At most 32 characters: the alert's type first, or every alert of a game would share a
+          // topic and replace the last one still waiting to be delivered.
+          topic: alert.tag.split(':').reverse().join('_').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32),
         })
         sent++
       } catch (e) {

@@ -27,7 +27,7 @@ describe('importMapLink', () => {
     expect(r.area.features[0].geometry).toEqual(square)
     expect(r.source).toBe('Hide and Seek Map Generator (link)')
     expect(r.notes).toEqual([
-      '1 non-area shapes skipped.',
+      '1 non-area shape skipped.',
       '1 question in the link ignored.',
       'Hiding radius (0.5 miles) ignored: set it in game settings.',
     ])

@@ -8,7 +8,7 @@ import { useQuestionTypes } from '../play/useQuestionTypes'
 import type { Question } from '../play/state'
 import { deriveRounds, formatDuration, names } from '../rounds/state'
 import { fetchReplay, type ReplayData } from '../replay/api'
-import { buildReplay, moveAt, roundAt, shadableAt, stepAt, trackAt, type Replay as ReplayModel, type ReplayRound, type ReplayStep } from '../replay/state'
+import { barAt, buildReplay, moveAt, roundAt, shadableAt, stepAt, trackAt, zoneGrowthAt, type Replay as ReplayModel, type ReplayRound, type ReplayStep } from '../replay/state'
 import { LazyGameMap } from './lazyMap'
 import { TimelineItemView } from './Timeline'
 import { PrivateWordContext } from './hiderCount'
@@ -19,7 +19,7 @@ import type { CityPack } from '../map/cityPack'
 import type { QuestionType } from '../play/questionTypes'
 import type { FeatureCollection } from 'geojson'
 import { deriveLobby } from '../lobby/state'
-import { hidingZone } from '../hiding/state'
+import { grownZone, hidingZone } from '../hiding/state'
 import { shadingBounds } from '../play/features'
 import { moveConstraint, shade } from '../play/shading'
 import { useCityLayers } from '../play/useCityLayers'
@@ -129,9 +129,11 @@ function ReplayView({
   const lobbyNow = useMemo(() => (round ? deriveLobby(round.events) : null), [round])
   const layer = useCityLayers(city, lobbyNow?.venues, cityPack)
   const playArea = round?.started.playArea ?? null
-  const barRadiusM = lobbyNow ? hidingZone(lobbyNow.config).barRadiusM : 0
   // Everything before the next reveal: a question's step shows its answer's shading too.
   const cutSeq = idx >= 0 ? (steps[idx + 1]?.seq ?? Infinity) - 1 : (round?.fromSeq ?? 0)
+  const growth = useMemo(() => (round ? zoneGrowthAt(round, cutSeq) : 1), [round, cutSeq])
+  const barRadiusM = lobbyNow ? grownZone(hidingZone(lobbyNow.config), growth).barRadiusM : 0
+  const bar = useMemo(() => (round ? barAt(round, cutSeq) : null), [round, cutSeq])
   const answered = useMemo(() => (round ? shadableAt(round, cutSeq) : []), [round, cutSeq])
   const move = useMemo(() => (round ? moveAt(round, cutSeq) : null), [round, cutSeq])
   const shading = useMemo(() => {
@@ -145,7 +147,7 @@ function ReplayView({
     () => ({
       paths: track.paths,
       dots: track.dots,
-      zone: round?.bar ? { lng: round.bar.lng, lat: round.bar.lat, radiusM: round.bar.radiusM, team: 'hiders' as const } : null,
+      zone: bar ? { lng: bar.lng, lat: bar.lat, radiusM: bar.radiusM, team: 'hiders' as const } : null,
       tool: shown ? questionTool(shown, layer ?? undefined) : undefined,
       ruled: shading?.ruledOut,
       remaining:
@@ -153,7 +155,7 @@ function ReplayView({
           ? ({ type: 'FeatureCollection', features: [shading.remaining] } as FeatureCollection)
           : undefined,
     }),
-    [track, round, shown, shading, layer],
+    [track, bar, shown, shading, layer],
   )
   const current = idx >= 0 ? steps[idx] : null
   const earlier = steps.slice(0, Math.max(0, idx)).reverse()
@@ -170,7 +172,7 @@ function ReplayView({
         {round && (
           <p className="muted small">
             Hiders {names(round.hiders.map((id) => ({ userId: id, name: nameOf(id) })))}
-            {round.bar ? ` at ${round.bar.name}` : ''}
+            {bar ? ` at ${bar.name}` : ''}
           </p>
         )}
       </section>
@@ -210,13 +212,13 @@ function ReplayView({
           </button>
         </div>
         <p className="muted small replay-count">
-          {idx < 0 ? `${steps.length} moments to reveal` : `${idx + 1} of ${steps.length}`}
+          {idx < 0 ? `${steps.length} moment${steps.length === 1 ? '' : 's'} to reveal` : `${idx + 1} of ${steps.length}`}
         </p>
       </section>
 
       {current && (
         <ol className="timeline replay-spotlight" aria-live="polite">
-          <StepView step={current} replay={replay} data={data} types={types} nameOf={nameOf} clockFor={clockFor} onShow={setShown} />
+          <StepView step={current} replay={replay} types={types} nameOf={nameOf} clockFor={clockFor} onShow={setShown} />
         </ol>
       )}
       {earlier.length > 0 && (
@@ -228,7 +230,6 @@ function ReplayView({
                 key={`${s.kind}${s.seq}`}
                 step={s}
                 replay={replay}
-                data={data}
                 types={types}
                 nameOf={nameOf}
                 clockFor={clockFor}
@@ -248,7 +249,6 @@ function ReplayView({
 function StepView({
   step,
   replay,
-  data,
   types,
   nameOf,
   clockFor,
@@ -256,7 +256,6 @@ function StepView({
 }: {
   step: ReplayStep
   replay: ReplayModel
-  data: ReplayData
   types: ReturnType<typeof useQuestionTypes>
   nameOf: (id: string | null) => string
   clockFor: (r: ReplayRound | null) => (at: number) => string
@@ -264,13 +263,15 @@ function StepView({
 }) {
   const r = replay.rounds.find((x) => x.round === step.round) ?? null
   if (step.kind === 'round') {
-    const seekers = data.players.filter((p) => r && !r.hiders.includes(p.user_id))
+    const seekers = r?.seekers ?? []
     return (
       <li className="tl-row replay-round">
         <span className="log-dot" aria-hidden="true" />
         <span>
-          <strong>Round {step.round} starts.</strong> {names((r?.hiders ?? []).map((id) => ({ userId: id, name: nameOf(id) })))} hide
-          {r?.bar ? ` at ${r.bar.name}` : ''}; {names(seekers.map((p) => ({ userId: p.user_id, name: p.name })))} seek.
+          <strong>Round {step.round} starts.</strong> {names((r?.hiders ?? []).map((id) => ({ userId: id, name: nameOf(id) })))}{' '}
+          {r?.hiders.length === 1 ? 'hides' : 'hide'}
+          {r?.firstBar ? ` at ${r.firstBar.name}` : ''}; {names(seekers.map((id) => ({ userId: id, name: nameOf(id) })))}{' '}
+          {seekers.length === 1 ? 'seeks' : 'seek'}.
         </span>
       </li>
     )

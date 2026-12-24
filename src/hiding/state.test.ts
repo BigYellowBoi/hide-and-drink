@@ -111,3 +111,13 @@ describe('clockLabel', () => {
     expect(clockLabel(start + 10_000, start, 1800)).toBe('−29:50')
   })
 })
+
+describe('zone growth and vetoes', () => {
+  it('comes back when the veto is cancelled', () => {
+    const home = ev('card_played', { round: 1, instance_id: 'i1', card: { params: { zone_radius_multiplier: 1.5 } } })
+    const veto = ev('curse_vetoed', { round: 1, instance_id: 'i1' })
+    expect(deriveHiding([bar(1), home], 1).bar?.radiusM).toBe(150)
+    expect(deriveHiding([bar(1), home, veto], 1).bar?.radiusM).toBe(100)
+    expect(deriveHiding([bar(1), home, veto, ev('veto_cancelled', { round: 1, instance_id: 'i1' })], 1).bar?.radiusM).toBe(150)
+  })
+})

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { GameEvent } from '../sync/types'
 import { deriveOverrides, effectiveEvents, openRequests, undoneOverrides, undoVotesFor } from './state'
-import { availableOverrides, needsHiderApproval, OVERRIDES } from './catalogue'
+import { availableOverrides, needsHiderApproval, OVERRIDES, readyToSend, withShownDefaults } from './catalogue'
 import { derivePlay, shownEnd } from '../play/state'
 import { deriveCards, lockedUntil, openProofs } from '../cards/state'
 import { deriveLobby } from '../lobby/state'
@@ -58,6 +58,17 @@ describe('undo', () => {
     ]
     expect([...undoneOverrides(events)].sort()).toEqual(['o2'])
     expect(effectiveEvents(events).map((e) => e.type)).toEqual(['penalty_added', 'override_undone'])
+  })
+
+  it("offers this round's fixes and score changes, not older fixes", () => {
+    const o = deriveOverrides([
+      started(),
+      ev('override', { override_id: 'old', kind: 'set_hand_limit', summary: 'Hand limit 3', reason: 'r' }),
+      ev('override', { override_id: 'score', kind: 'adjust_score', summary: 'Score', reason: 'r' }),
+      started(),
+      ev('override', { override_id: 'new', kind: 'set_hand_limit', summary: 'Hand limit 8', reason: 'r' }),
+    ]).overrides
+    expect(o.filter((x) => x.undoable).map((x) => x.id)).toEqual(['score', 'new'])
   })
 
   it('leaves the log as it is when nothing is undone', () => {
@@ -208,5 +219,46 @@ describe('catalogue', () => {
 
   it('every option explains itself in one line', () => {
     for (const o of OVERRIDES) expect(o.line.length).toBeLessThan(110)
+  })
+})
+
+describe('requests and shown defaults', () => {
+  it('closes requests still open when the round ends', () => {
+    seq = 0
+    const events = [
+      started(),
+      ev('override_requested', { request_id: 'r1', kind: 'give_card', reason: 'x', by: 'u1', team: 'seekers' }),
+      ev('override_requested', { request_id: 'r2', kind: 'undo', reason: 'y', by: 'u1', team: 'seekers' }),
+      ev('override_declined', { request_id: 'r1' }),
+      ev('requests_closed', { round: 1, request_ids: ['r1', 'r2'], reason: 'round_over' }),
+    ]
+    const s = deriveOverrides(events)
+    expect(openRequests(s)).toEqual([])
+    expect(undoVotesFor(s, 'hiders')).toEqual([])
+    expect(s.requests.map((r) => r.resolution)).toEqual(['declined', 'round_over'])
+  })
+
+  it('sends what the form shows', () => {
+    expect(withShownDefaults('set_blocking', { effect_id: 'e' }, 6)).toEqual({ effect_id: 'e', blocks: false })
+    expect(withShownDefaults('draw_cards', { count: 3 }, 6)).toEqual({ count: 3, pick: 1 })
+    expect(withShownDefaults('set_hand_limit', {}, 6)).toEqual({ limit: 6 })
+    expect(withShownDefaults('reopen_question', { deadline_s: 60 }, 6)).toEqual({ deadline_s: 60 })
+    expect(withShownDefaults('clear_effect', { effect_id: undefined }, 6)).toEqual({})
+  })
+
+  it('nothing goes out with a pick still missing', () => {
+    const ready = (kind: Parameters<typeof readyToSend>[0], p: Record<string, unknown>) => readyToSend(kind, withShownDefaults(kind, p, 6))
+    expect(ready('undo', {})).toBe(false)
+    expect(ready('undo', { override_id: 'x' })).toBe(true)
+    expect(ready('lift_ban', { type: '', option_id: '' })).toBe(false)
+    expect(ready('timer', { timer: 'hiding' })).toBe(true)
+    expect(ready('timer', { timer: 'answer' })).toBe(false)
+    expect(ready('timer', { timer: 'answer', id: 'q', op: 'pause', seconds: 0 })).toBe(true)
+    expect(ready('timer', { timer: 'hiding', op: 'add', seconds: 0 })).toBe(false)
+    expect(ready('set_bar', {})).toBe(false)
+    expect(ready('set_bar', { name: 'Pub', lng: 1, lat: 1 })).toBe(true)
+    expect(ready('draw_cards', { count: 1, pick: 2 })).toBe(false)
+    expect(ready('adjust_score', { round: 1, seconds: 0 })).toBe(false)
+    expect(ready('freeze', {}) && ready('reshuffle', {}) && ready('redo_round', {})).toBe(true)
   })
 })

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { loadUntilDone } from '../lib/retry'
 import { loadCityPack, type CityPack } from '../map/cityPack'
 import { noVenueEdits, withVenueEdits, type VenueEdits } from '../venues/state'
 import { layerLookup, type LayerLookup } from './features'
@@ -13,15 +14,9 @@ export function useCityLayers(city: string, venues: VenueEdits = noVenueEdits, g
   const pack = given ?? loaded
   useEffect(() => {
     if (!supabase || given) return
-    let live = true
-    loadCityPack(supabase, city)
-      .then((p) => live && setPack(p))
-      .catch(() => {
-        /* the map shows load errors */
-      })
-    return () => {
-      live = false
-    }
+    const client = supabase
+    // The map shows load errors.
+    return loadUntilDone(() => loadCityPack(client, city), setPack)
   }, [city, given])
   return useMemo(() => (pack ? layerLookup(withVenueEdits(pack.features, venues)) : null), [pack, venues])
 }

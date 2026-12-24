@@ -95,7 +95,16 @@ describe('card params', () => {
   })
 
   it('splits off params the editor has no field for', () => {
-    expect(otherParams({ duration_s: 1, old_key: 150, utility: 'dice' })).toEqual({ old_key: 150 })
+    expect(otherParams({ duration_s: 1, old_key: 150, utility: 'dice' }, 'timed')).toEqual({ old_key: 150 })
+    // A key only another behaviour has a field for (Unguided Tourist's radius) is kept.
+    expect(otherParams({ radius_m: 150 }, 'until_cleared')).toEqual({ radius_m: 150 })
+    expect(buildParams('until_cleared', { radius_m: 150 }, { radius_m: 150 })).toEqual({ radius_m: 150 })
+    // A key with a field is read from it, never from the raw JSON.
+    expect(buildParams('timed', {}, { duration_s: 5 })).toEqual({})
+  })
+  it('lets distances go past 10', () => {
+    expect(paramProblem('powerup', { action: 'move', radius_m: 1500 })).toBeNull()
+    expect(paramProblem('trivia', { count: 11 })).toMatch(/up to 10/)
   })
 
   it('flags what the server would refuse', () => {
@@ -106,5 +115,7 @@ describe('card params', () => {
     expect(paramProblem('time_bonus', { minutes: 0 })).toMatch(/Minutes/)
     expect(paramProblem('text', { utility: 'wheel', wheel_options: ['a'] })).toMatch(/Wheel/)
     expect(paramProblem('text', { utility: 'dice', dice: 2 })).toBeNull()
+    expect(paramProblem('question_ban', { count: 8, distinct_types: true })).toMatch(/at most 7/)
+    expect(paramProblem('question_ban', { count: 7, distinct_types: true })).toBeNull()
   })
 })

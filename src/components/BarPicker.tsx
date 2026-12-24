@@ -1,12 +1,13 @@
 import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { supabase } from '../lib/supabase'
+import { loadUntilDone } from '../lib/retry'
 import { describeError } from '../lobby/messages'
 import type { StartedRound } from '../lobby/state'
 import { barOptions, loadHidingBars } from '../hiding/bars'
 import type { HidingZoneConfig } from '../hiding/state'
 import type { Fix } from '../hiding/useGeolocation'
 import { loadCityPack, type CityPack } from '../map/cityPack'
-import { packWithVenues, type VenueEdits } from '../venues/state'
+import { packWithVenues, withTeamVenues, type VenueEdits } from '../venues/state'
 import { distanceM, formatDistance } from '../map/geo'
 import { radarCircle } from '../play/geo'
 import { useServerNow } from '../hiding/useServerNow'
@@ -101,7 +102,9 @@ export function BarPicker({
   const pack = useMemo(() => (basePack ? packWithVenues(basePack, venues) : null), [basePack, venues])
   /** "Not listed?" form: the pin (defaults to this phone's position) and the bar's name. */
   const [adding, setAdding] = useState<{ name: string; pin: [number, number] | null } | null>(null)
-  const [validIds, setValidIds] = useState<string[] | null>(null)
+  const [loadedIds, setLoadedIds] = useState<string[] | null>(null)
+  // Bars a teammate adds while this is open arrive as events; the server accepts them too.
+  const validIds = useMemo(() => loadedIds && withTeamVenues(loadedIds, venues, started.round), [loadedIds, venues, started.round])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
@@ -110,17 +113,16 @@ export function BarPicker({
 
   useEffect(() => {
     if (!supabase) return
-    let live = true
-    Promise.all([loadCityPack(supabase, city), loadHidingBars(supabase, sync.gameId)])
-      .then(([p, ids]) => {
-        if (!live) return
+    const client = supabase
+    return loadUntilDone(
+      () => Promise.all([loadCityPack(client, city), loadHidingBars(client, sync.gameId)]),
+      ([p, ids]) => {
+        setLoadError(null)
         setPack(p)
-        setValidIds(ids)
-      })
-      .catch((e: unknown) => live && setLoadError(e instanceof Error ? e.message : String(e)))
-    return () => {
-      live = false
-    }
+        setLoadedIds(ids)
+      },
+      (e) => setLoadError(describeError(e)),
+    )
   }, [city, sync])
 
   // Distances move with the phone, but only re-sort every ~50 m so the list doesn't jitter.
@@ -184,6 +186,11 @@ export function BarPicker({
 
   const addBar = async () => {
     if (!adding || !pin || !adding.name.trim()) return
+    // During a Move it couldn't be picked: say so instead of adding a bar that never shows.
+    if (within && !inReach({ lng: pin[0], lat: pin[1] })) {
+      setError(`That's more than ${formatDistance(within.radiusM)} from your old bar, so you couldn't move there.`)
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -194,7 +201,7 @@ export function BarPicker({
       if (id) {
         // The server accepted it, so choose_bar will too. Its details arrive with the
         // hider-only venue_added event.
-        setValidIds((ids) => (ids && !ids.includes(id) ? [...ids, id] : ids))
+        setLoadedIds((ids) => (ids && !ids.includes(id) ? [...ids, id] : ids))
         setSelected(id)
       }
       setAdding(null)
@@ -334,7 +341,7 @@ export function BarPicker({
           <>
             <label className="field">
               <span>
-                {all.length} bars {within ? `within ${formatDistance(within.radiusM)} of your old bar, ` : ''}
+                {all.length} bar{all.length === 1 ? '' : 's'} {within ? `within ${formatDistance(within.radiusM)} of your old bar, ` : ''}
                 {fix ? 'by distance' : 'A to Z (no GPS fix yet)'}
               </span>
               <input type="search" placeholder="Search bars" value={search} onChange={(e) => setSearch(e.target.value)} />

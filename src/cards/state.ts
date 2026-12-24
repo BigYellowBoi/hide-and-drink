@@ -1,4 +1,5 @@
 import type { GameEvent } from '../sync/types'
+import { minutesText } from '../lib/duration'
 import type { LogEntry } from '../play/state'
 
 /** A card of this round's deck, as snapshotted at the start (game_started.deck). */
@@ -277,7 +278,7 @@ const updateEffect = (s: CardsState, id: string | null, f: (e: Effect) => Effect
   effects: s.effects.map((e) => (e.id === id ? f(e) : e)),
 })
 
-const minutes = (sec: number) => `${Math.round(sec / 60)} min`
+const minutes = minutesText
 
 export function applyCardEvent(state: CardsState, e: GameEvent): CardsState {
   const p = e.payload
@@ -405,7 +406,9 @@ export function applyCardEvent(state: CardsState, e: GameEvent): CardsState {
       )
     }
     case 'question_answered':
-      // The server spends every waiting modifier on the next answer.
+      // The server spends every waiting modifier on the next answer, but not on a host's edit
+      // of an old one (drew false).
+      if (p.drew === false) return state
       return state.nextRewardMultiplier === 1 && state.nextExtraDraw === 0 ? state : { ...state, nextRewardMultiplier: 1, nextExtraDraw: 0 }
     case 'card_count_set': {
       const instanceId = str(p.instance_id)
@@ -622,7 +625,7 @@ export function applyCardEvent(state: CardsState, e: GameEvent): CardsState {
       const id = str(p.effect_id)
       const questions = strings(p.questions).map((question): TriviaQuestion => ({ question, answer: null, answeredBy: null, correct: false, wrong: [] }))
       const next = updateTrivia(state, id, (t) => ({ ...t, questions }))
-      return log({ kind: 'card', text: `${effectName(next, id)}: hider sent ${questions.length} questions`, ...effectLink(next, id) }, next)
+      return log({ kind: 'card', text: `${effectName(next, id)}: hider sent ${questions.length} question${questions.length === 1 ? '' : 's'}`, ...effectLink(next, id) }, next)
     }
     case 'trivia_answered': {
       // One answer per question, null for questions already right.
@@ -735,6 +738,7 @@ export function applyCardEvent(state: CardsState, e: GameEvent): CardsState {
       return { ...state, hand: state.hand.filter((c) => c.instanceId !== id) }
     }
     case 'deck_reshuffled':
+    case 'pile_counted':
       return { ...state, pileLeft: num(p.pile_left) ?? state.pileLeft }
     case 'hand_limit_changed':
       return { ...state, handLimit: num(p.hand_limit) ?? state.handLimit }
@@ -764,7 +768,8 @@ export function applyCardEvent(state: CardsState, e: GameEvent): CardsState {
       return updateEffect(
         { ...state, vetoes: state.vetoes.filter((v) => v.instanceId !== instanceId), bans: [...state.bans, ...bans] },
         str(p.effect_id),
-        (x) => ({ ...x, status: 'active' }),
+        // Vetoed before the seekers answered it: back to waiting for them.
+        (x) => ({ ...x, status: p.effect_status === 'awaiting_seekers' ? 'awaiting_seekers' : 'active' }),
       )
     }
     case 'ban_lifted':
@@ -891,19 +896,23 @@ export const FOLLOWUP_WINDOW_MS = 10 * 60_000
 /** Effects still affecting play (anything not over), oldest first. */
 export const liveEffects = (s: CardsState, now: number) => s.effects.filter((e) => effectPhase(e, now) !== 'over')
 
-/** A blocking until_cleared curse is in force: seekers can't ask (the server refuses too). */
-export const questionsBlockedBy = (s: CardsState): Effect[] =>
-  s.effects.filter((e) => e.blocksQuestions && (e.status === 'active' || e.status === 'clear_requested'))
+/** In force and able to block things: a timed curse stops when its time is up. */
+const blocking = (e: Effect, now: number) =>
+  e.status === 'clear_requested' ||
+  (e.status === 'active' && (e.behaviour !== 'timed' || now < (e.followupEndsAt ?? e.endsAt ?? Number.POSITIVE_INFINITY)))
+
+/** Curses in force that block questions: seekers can't ask (the server refuses too). */
+export const questionsBlockedBy = (s: CardsState, now: number): Effect[] => s.effects.filter((e) => e.blocksQuestions && blocking(e, now))
 
 /**
  * Curses in force that block something else on the honour system (params.blocks, e.g.
  * 'transport' for Clash, Sculling, Moll), grouped by what they block, oldest first.
  */
-export function otherBlocks(s: CardsState): [string, Effect[]][] {
+export function otherBlocks(s: CardsState, now: number): [string, Effect[]][] {
   const out = new Map<string, Effect[]>()
   for (const e of s.effects) {
     const what = typeof e.card.params.blocks === 'string' ? e.card.params.blocks.trim() : ''
-    if (!what || (e.status !== 'active' && e.status !== 'clear_requested')) continue
+    if (!what || !blocking(e, now)) continue
     out.set(what, [...(out.get(what) ?? []), e])
   }
   return [...out]
@@ -942,7 +951,7 @@ function playedText(s: CardsState, card: CardDef, p: Record<string, unknown>): s
     case 'randomize':
       return p.as_veto === true ? 'Hider randomized the thermometer: counts as a veto (no reward)' : 'Hider randomized the question'
     case 'move':
-      return num(card.params.duration_s) ? 'Hider played Move' : 'Hider is moving to a new bar. Questions wait until they lock it in'
+      return num(card.params.duration_s) ? `Hider played ${card.name}` : 'Hider is moving to a new bar. Questions wait until they lock it in'
     case 'duplicate': {
       const dup = isObject(p.duplicate) ? str(p.duplicate.card_id) : null
       return `Duplicated ${dup ? cardOf(s, dup).name : 'a card'}`
@@ -1022,7 +1031,7 @@ export const lockedUntil = (s: CardsState, now: number) => {
 /** Lock length the next veto would cost: base + step x vetoes used (config veto, defaults 10 min each). */
 export function nextVetoLockS(s: CardsState, config: Record<string, unknown>): number {
   const veto = isObject(config.veto) ? config.veto : {}
-  const pos = (v: unknown, d: number) => (num(v) !== null && num(v)! > 0 ? num(v)! : d)
+  const pos = (v: unknown, d: number) => (num(v) !== null && num(v)! >= 0 ? num(v)! : d)
   return pos(veto.base_lock_s, 600) + pos(veto.step_s, 600) * s.vetoes.length
 }
 
@@ -1284,13 +1293,13 @@ export function proofToastText(p: DrinkProof, team: 'hiders' | 'seekers' | null,
   if (p.resolution) {
     return {
       title: p.resolution === 'cancelled' ? `${p.label}: cancelled` : `${p.label}: done`,
-      body: p.resolution === 'cancelled' ? `${who} don't owe it (host fix).` : `${who} did it, no photo needed (host fix).`,
+      body: p.resolution === 'cancelled' ? `${who} ${p.team === team ? "doesn't" : "don't"} owe it (host fix).` : `${who} did it, no photo needed (host fix).`,
     }
   }
   const by = p.by ? nameOf(p.by) : who
   if (p.kind === 'setup') return { title: `${p.label}: the hiders sent theirs`, body: `Sent by ${by}. It's in the curse and the log.` }
   if (p.kind === 'evidence') return { title: `${p.label}: proof sent`, body: `Sent by ${by}.` }
-  return { title: `${who === 'Your team' ? 'Your team' : who} drank: ${p.label}`, body: `${p.cost === 'shot' ? 'Shot' : 'Drink'} done, photo by ${by}.` }
+  return { title: `${who} drank: ${p.label}`, body: `${p.cost === 'shot' ? 'Shot' : 'Drink'} done, photo by ${by}.` }
 }
 
 

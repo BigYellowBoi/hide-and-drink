@@ -90,3 +90,59 @@ export function availableOverrides(isHost: boolean, isHider: boolean, onTeam = i
 /** A seeker host's hider-only fix goes to the hiders as a request instead. */
 export const needsHiderApproval = (o: Pick<OverrideOption, 'private' | 'kind'>, isHider: boolean, params: Record<string, unknown> = {}) =>
   o.kind !== 'undo' && !isHider && (o.private || params.team === 'hiders')
+
+/** What the form shows before anything is touched: sent as shown, so "Do it" does what it says. */
+export function withShownDefaults(kind: OverrideKind, params: Record<string, unknown>, handLimit: number): Record<string, unknown> {
+  const shown: Partial<Record<OverrideKind, Record<string, unknown>>> = {
+    add_penalty: { cost: 'shot' },
+    timer: { op: 'add', seconds: 300 },
+    freeze: { frozen: null },
+    reopen_question: { deadline_s: 300 },
+    set_blocking: { blocks: false },
+    set_hand_limit: { limit: handLimit },
+    draw_cards: { count: 1, pick: 1 },
+  }
+  const given = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined))
+  return { ...shown[kind], ...given }
+}
+
+/** What each fix can't go without. */
+const NEEDS: Partial<Record<OverrideKind, readonly string[]>> = {
+  cancel_penalty: ['question_id'],
+  add_penalty: ['team'],
+  cancel_drink: ['proof_id'],
+  waive_proof: ['proof_id'],
+  timer: ['timer'],
+  set_answer: ['question_id', 'answer'],
+  void_answer: ['question_id'],
+  reopen_question: ['question_id'],
+  ask_question: ['type', 'option_id'],
+  lift_ban: ['type', 'option_id'],
+  set_blocking: ['effect_id'],
+  clear_effect: ['effect_id'],
+  reinstate_effect: ['effect_id'],
+  cancel_veto: ['instance_id'],
+  move_player: ['user_id', 'team'],
+  remove_player: ['user_id'],
+  set_host: ['user_id'],
+  give_card: ['card_id'],
+  remove_card: ['instance_id'],
+  adjust_score: ['round', 'seconds'],
+  undo: ['override_id'],
+}
+
+/**
+ * Whether everything a fix needs has been picked. Sent half filled in, the server refuses with
+ * a reason that reads like something else ("That fix is not in this game").
+ */
+export function readyToSend(kind: OverrideKind, params: Record<string, unknown>): boolean {
+  const given = (k: string) => {
+    const v = params[k]
+    return typeof v === 'string' ? v.trim() !== '' : k === 'seconds' ? typeof v === 'number' && v !== 0 : v !== undefined && v !== null
+  }
+  if (!(NEEDS[kind] ?? []).every(given)) return false
+  if (kind === 'timer') return (params.timer === 'hiding' || given('id')) && (params.op !== 'add' || given('seconds'))
+  if (kind === 'set_bar') return given('venue_id') || given('name')
+  if (kind === 'draw_cards') return Number(params.pick) <= Number(params.count)
+  return true
+}

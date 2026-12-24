@@ -79,6 +79,7 @@ import { Timeline } from './Timeline'
 import { PushToggle } from './PushToggle'
 import type { SyncTransport } from '../sync/transport'
 import { MapsLink } from './MapsLink'
+import { minutesText } from '../lib/duration'
 import { ManualShadeSheet } from './ManualShadeSheet'
 import { PresenceDot } from './PresenceDot'
 
@@ -160,7 +161,11 @@ export function Round({ sync, lobby, userId, canAct, events, positions, presence
   )
   const overrides = useMemo(() => deriveOverrides(events), [events])
   const [voteErr, setVoteErr] = useState<{ id: string; msg: string } | null>(null)
-  const [tab, setTab] = useState<Tab>('map')
+  const team = lobby.players.find((p) => p.userId === userId)?.team ?? null
+  const tabs = team ? TABS[team] : TABS.seekers
+  const [wantedTab, setTab] = useState<Tab>('map')
+  // Moved to the other team mid-game: its tabs may not include the one that was open.
+  const tab = tabs.some(([id]) => id === wantedTab) ? wantedTab : 'map'
   /** The pinned banner stack's element; banners portal into it (BannerStack). */
   const [bannerSlot, setBannerSlot] = useState<HTMLDivElement | null>(null)
   const logUnseen = useTimelineUnseen(sync.gameId, log, userId, tab === 'log')
@@ -178,7 +183,6 @@ export function Round({ sync, lobby, userId, canAct, events, positions, presence
     () => (layer && playArea ? { layer, bounds: shadingBounds(playArea), barRadiusM: zone.barRadiusM } : undefined),
     [layer, playArea, zone.barRadiusM],
   )
-  const team = lobby.players.find((p) => p.userId === userId)?.team ?? null
   // Seekers only: the hiders never see what the seekers have narrowed down.
   // After a Move the hider is near the old bar: the map starts again from that circle.
   const moveKeep = useMemo(() => moveConstraint(play.move, zone.barRadiusM), [play.move, zone.barRadiusM])
@@ -216,7 +220,6 @@ export function Round({ sync, lobby, userId, canAct, events, positions, presence
   if (!started) return null
   const hiderCount = lobby.players.filter((p) => p.team === 'hiders').length
   const clock = roundClock(started.startedAt, hidingPeriodAt(started, now), now, started.pauses)
-  const tabs = team ? TABS[team] : TABS.seekers
   const nameOf = (id: string | null) => lobby.players.find((p) => p.userId === id)?.name ?? 'a seeker'
   const shared: Shared = {
     play,
@@ -447,7 +450,7 @@ export function TopbarClock({ sync, started, bonusS = 0 }: { sync: GameSync; sta
       <span className="topbar-label">{clock.phase === 'hiding' ? 'Hiding' : 'Seeking'}</span>
       <span className="topbar-time">
         {formatClock(clock.ms, { up: clock.phase === 'seeking' })}
-        {bonusS > 0 && <span className="topbar-bonus"> +{Math.round(bonusS / 60)} min</span>}
+        {bonusS > 0 && <span className="topbar-bonus"> +{minutesText(bonusS)}</span>}
       </span>
     </span>
   )
@@ -521,7 +524,7 @@ function HiderView({
     [bar, fix],
   )
 
-  const hiderBlocked = questionsBlockedBy(cards)
+  const hiderBlocked = questionsBlockedBy(cards, now)
   const fromBar = fix && bar ? distanceM([fix.lng, fix.lat], [bar.lng, bar.lat]) : null
   return (
     <>
@@ -542,7 +545,7 @@ function HiderView({
         <LockBanner cards={cards} team="hiders" now={now} />
         {/* What the curses block, where the hiders deal with cards (it used to sit in EffectsPanel). */}
         {(tab === 'hand' || tab === 'effects') && hiderBlocked.length > 0 && <BlockedBanner effects={hiderBlocked} team="hiders" />}
-        {(tab === 'hand' || tab === 'effects') && <OtherBlockedBanners cards={cards} team="hiders" />}
+        {(tab === 'hand' || tab === 'effects') && <OtherBlockedBanners cards={cards} team="hiders" now={now} />}
       </Pinned>
       <DrinkProofs sync={sync} cards={cards} team="hiders" canAct={canAct} />
       {play.pending && (
@@ -583,7 +586,7 @@ function HiderView({
           <div>
             <PrivateLabel />
             <h2>
-              Keep {cards.draws[0].pick} of {cards.draws[0].cards.length} cards
+              Keep {cards.draws[0].pick} of {cards.draws[0].cards.length} card{cards.draws[0].cards.length === 1 ? '' : 's'}
             </h2>
           </div>
           <button className="small" onClick={goHand}>
@@ -628,8 +631,8 @@ function HiderView({
             <p className="muted small">
               {hiding.moving
                 ? moveRunning(play.move, now)
-                  ? `You played Move: ${formatClock(play.move.endsAt - now)} left.`
-                  : 'You played Move.'
+                  ? `You are moving: ${formatClock(play.move.endsAt - now)} left.`
+                  : 'You are moving.'
                 : clock.phase === 'hiding'
                   ? `${formatClock(clock.ms)} left to hide`
                   : 'Hiding is over. Lock one in now.'}
@@ -768,6 +771,8 @@ function SeekerView({
     () => (plagueKey ? plagueKey.split(';').map((k) => k.split(',').map(Number)).map(([lng, lat, radiusM]) => ({ lng, lat, radiusM })) : []),
     [plagueKey],
   )
+  // The card's own name: the library can rename it.
+  const plagueName = [...new Set(activePlagueSpots(cards, now).map((x) => cards.effects.find((e) => e.id === x.effectId)?.card.name))].filter(Boolean).join(' and ')
   const plagueLeft = fix
     ? Math.max(0, ...plague.map((x) => x.radiusM - distanceM([fix.lng, fix.lat], [x.lng, x.lat])))
     : 0
@@ -788,7 +793,7 @@ function SeekerView({
   )
   const frozen = moveRunning(play.move, now)
   const pending = play.pending
-  const blocked = questionsBlockedBy(cards)
+  const blocked = questionsBlockedBy(cards, now)
   const banned = useMemo(() => bannedSet(cards), [cards])
   // Each question once per run (the server refuses question_used); host-voided ones don't count.
   const used = useMemo(
@@ -802,7 +807,7 @@ function SeekerView({
       <Pinned>
         {/* On the Effects tab itself there is nothing to open. */}
         {blocked.length > 0 && <BlockedBanner effects={blocked} team="seekers" onOpen={tab !== 'effects' ? goEffects : undefined} />}
-        <OtherBlockedBanners cards={cards} team="seekers" onOpen={tab !== 'effects' ? goEffects : undefined} />
+        <OtherBlockedBanners cards={cards} team="seekers" now={now} onOpen={tab !== 'effects' ? goEffects : undefined} />
         <LockBanner cards={cards} team="seekers" now={now} />
         <MoveBanner move={play.move} team="seekers" now={now} />
         {cards.moving && !frozen && (
@@ -886,8 +891,8 @@ function SeekerView({
       {tab === 'ask' && plague.length > 0 && (
         <p className={plagueLeft > 0 ? 'flag' : 'ok small-note'} role="status">
           {plagueLeft > 0
-            ? `Plagued World: you're inside a no-question circle. Move ${Math.ceil(plagueLeft)} m further out (dashed yellow on the map).`
-            : 'Plagued World: you are clear of the no-question circles (dashed yellow on the map).'}
+            ? `${plagueName}: you're inside a no-question circle. Move ${Math.ceil(plagueLeft)} m further out (dashed yellow on the map).`
+            : `${plagueName}: you are clear of the no-question circles (dashed yellow on the map).`}
         </p>
       )}
       {tab === 'ask' && (
@@ -907,7 +912,7 @@ function SeekerView({
             blocked.length
               ? `Questions are blocked until you complete ${blocked.map((e) => e.card.name).join(' and ')}.`
               : plagueLeft > 0
-                ? `Plagued World: move ${Math.ceil(plagueLeft)} m further from where you last asked.`
+                ? `${plagueName}: move ${Math.ceil(plagueLeft)} m further from where you asked.`
               : frozen
                 ? 'You are frozen while the hiders move. Questions open when the time is up.'
                 : cards.moving

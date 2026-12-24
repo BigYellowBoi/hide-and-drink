@@ -53,6 +53,13 @@ describe('teamNotices', () => {
     expect(n[2].body).toBe('Banned: Radar 1 km.')
   })
 
+  it('a "try again" goes once the curse is cleared after all', () => {
+    const done = [...events, ev('effect_cleared', { round: 1, effect_id: 'e1' }, 'all', 'hider')]
+    const titles = teamNotices(done, deriveCards(done), 'seekers', 'seeker').map((x) => x.title)
+    expect(titles).toContain('SCULLING is cleared')
+    expect(titles).not.toContain("SCULLING isn't cleared")
+  })
+
   it('drink cards are left to their own box, so nothing shows twice', () => {
     const cheers = card('cheers', 'text', { drinks: ['hiders', 'seekers'] }, 'drink')
     const more = [...events, ev('card_played', { round: 1, instance_id: 'i5', card: cheers }, 'all', 'hider')]
