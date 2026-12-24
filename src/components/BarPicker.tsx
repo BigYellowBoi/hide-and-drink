@@ -341,7 +341,7 @@ export function BarPicker({
           <>
             <label className="field">
               <span>
-                {all.length} bars {within ? `within ${formatDistance(within.radiusM)} of your old bar, ` : ''}
+                {all.length} bar{all.length === 1 ? '' : 's'} {within ? `within ${formatDistance(within.radiusM)} of your old bar, ` : ''}
                 {fix ? 'by distance' : 'A to Z (no GPS fix yet)'}
               </span>
               <input type="search" placeholder="Search bars" value={search} onChange={(e) => setSearch(e.target.value)} />

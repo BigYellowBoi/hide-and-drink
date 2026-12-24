@@ -59,7 +59,7 @@ export function TriviaBox({ sync, effect: e, team, canAct, nameOf }: Props) {
         ) : (
           <span className="muted small">
             Waiting for the hider to send {t.lastFailed ? 'new ' : ''}
-            {t.count} questions{t.need < t.count ? ` (get ${t.need} right)` : ''}.
+            {t.count} question{t.count === 1 ? '' : 's'}{t.need < t.count ? ` (get ${t.need} right)` : ''}.
           </span>
         )
       ) : (

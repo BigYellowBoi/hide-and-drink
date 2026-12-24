@@ -625,7 +625,7 @@ export function applyCardEvent(state: CardsState, e: GameEvent): CardsState {
       const id = str(p.effect_id)
       const questions = strings(p.questions).map((question): TriviaQuestion => ({ question, answer: null, answeredBy: null, correct: false, wrong: [] }))
       const next = updateTrivia(state, id, (t) => ({ ...t, questions }))
-      return log({ kind: 'card', text: `${effectName(next, id)}: hider sent ${questions.length} questions`, ...effectLink(next, id) }, next)
+      return log({ kind: 'card', text: `${effectName(next, id)}: hider sent ${questions.length} question${questions.length === 1 ? '' : 's'}`, ...effectLink(next, id) }, next)
     }
     case 'trivia_answered': {
       // One answer per question, null for questions already right.

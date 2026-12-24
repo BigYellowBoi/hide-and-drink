@@ -103,7 +103,7 @@ export function CardLibrary({ transport, library, loadError, canAct, onClose, de
         </button>
         <span className="editor-title">{isDeck ? 'Deck' : 'Card library'}</span>
         <span className="editor-km">
-          {isDeck ? `${totals.total} cards` : `${cards.filter((c) => c.active).length} cards`}
+          {isDeck ? `${totals.total} card${totals.total === 1 ? '' : 's'}` : `${cards.filter((c) => c.active).length} cards`}
           {draft.saving && <span className="muted"> · saving</span>}
         </span>
       </header>

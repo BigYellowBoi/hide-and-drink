@@ -586,7 +586,7 @@ function HiderView({
           <div>
             <PrivateLabel />
             <h2>
-              Keep {cards.draws[0].pick} of {cards.draws[0].cards.length} cards
+              Keep {cards.draws[0].pick} of {cards.draws[0].cards.length} card{cards.draws[0].cards.length === 1 ? '' : 's'}
             </h2>
           </div>
           <button className="small" onClick={goHand}>

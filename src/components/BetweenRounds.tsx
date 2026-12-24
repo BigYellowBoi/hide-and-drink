@@ -147,7 +147,7 @@ export function BetweenRounds({ sync, lobby, events, userId, canAct, fix, setFix
         ) : last.voided ? (
           <>
             <h2>Round {roundNo} will be played again</h2>
-            <p className="muted">The host redid it: it doesn't count. {names(last.hiders)} hide again.</p>
+            <p className="muted">The host redid it: it doesn't count. {names(last.hiders)} {last.hiders.length === 1 ? 'hides' : 'hide'} again.</p>
           </>
         ) : (
           <>

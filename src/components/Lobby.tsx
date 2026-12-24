@@ -369,7 +369,7 @@ function DeckSummary({
       ) : (
         <>
           <p className="deck-total">
-            {totals.total} cards{preset ? <span className="muted"> · {preset.name}</span> : null}
+            {totals.total} card{totals.total === 1 ? '' : 's'}{preset ? <span className="muted"> · {preset.name}</span> : null}
           </p>
           <ul className="deck-cats">
             {library.categories

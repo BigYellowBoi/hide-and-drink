@@ -812,7 +812,7 @@ begin
       perform public._append_event(p_game_id, 'deck_reshuffled', jsonb_build_object(
         'round', v_game.round, 'pile_left', v_n), 'hiders');
       v_summary := 'Reshuffled the discards into the draw pile';
-      v_detail := format('Draw pile now %s cards', v_n);
+      v_detail := format('Draw pile now %s card%s', v_n, case when v_n = 1 then '' else 's' end);
 
     -- ------------------------------------------------------------- undo
     when 'undo' then
