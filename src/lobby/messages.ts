@@ -85,6 +85,8 @@ const MESSAGES: Record<string, string> = {
   card_not_playable: 'Time bonuses aren\'t played: keep them in your hand until the round ends.',
   card_behaviour_not_supported: 'That kind of card isn\'t in the app yet. Play it by hand.',
   effect_not_found: 'That curse is no longer in play.',
+  effect_not_awaiting: 'That curse has already been answered or is over.',
+  proof_needed: 'A photo or video is still needed for this curse. Send it first.',
   effect_not_active: 'That curse is already waiting for the hider.',
   trivia_already_set: 'The questions have already been sent.',
   invalid_trivia: 'Fill in every question.',
@@ -113,6 +115,7 @@ const MESSAGES: Record<string, string> = {
   endgame: "Can't move in the endgame: a seeker is inside your bar's zone.",
   too_far_to_move: 'That bar is too far from your old one. Pick one inside the circle.',
   move_over: 'Your Move time is up: you stay at the last bar you picked.',
+  question_used: 'Already asked this run: each question is asked once.',
   question_banned: 'That question is banned for the rest of the run.',
   question_not_found: 'That question is not in this round.',
   question_not_answered: 'Shade a question once it has an answer.',
@@ -152,6 +155,7 @@ const MESSAGES: Record<string, string> = {
   no_penalty: 'That question has no shot to cancel.',
   proof_not_found: 'That drink is not in this game.',
   timer_paused: 'That countdown is already paused.',
+  not_signed_in: 'Signed out. Reopen the app and try again.',
   timer_not_paused: 'That countdown is not paused.',
   timer_not_running: 'That countdown is already over.',
   no_timer: 'That curse has no countdown.',
@@ -164,6 +168,8 @@ const MESSAGES: Record<string, string> = {
   last_on_team: 'They are the last one on their team: move someone over first.',
   already_host: 'They are already the host.',
   override_not_found: 'That fix is not in this game.',
+  undo_already_requested: 'Someone already asked to undo that fix. The other team has to agree.',
+  already_confirmed: 'Your team has already agreed. The other team has to answer.',
   already_undone: 'That fix has already been undone.',
   undo_conflict: 'Things have moved on since that fix, so it can\'t be undone. Make another fix instead.',
 }
@@ -172,5 +178,5 @@ export const describeCode = (code: string) => MESSAGES[code] ?? code.replace(/_/
 
 export function describeError(e: unknown): string {
   if (e instanceof ActionError) return e.code === 'stale_state' ? e.message : describeCode(e.code)
-  return e instanceof Error ? e.message : String(e)
+  return e instanceof Error ? (MESSAGES[e.message] ?? e.message) : String(e)
 }

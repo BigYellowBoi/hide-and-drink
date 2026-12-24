@@ -4,6 +4,7 @@ import type { AreaCollection } from '../map/playArea'
 import { describeError } from '../lobby/messages'
 import { candidateDistances, hiderTool, kmLabel, questionTool } from '../play/overlays'
 import { isLngLat } from '../play/geo'
+import { useQuestionTypes } from '../play/useQuestionTypes'
 import { suggestAnswer, type HiderZone } from '../play/shading'
 import type { LayerLookup } from '../play/features'
 import type { VenueEdits } from '../venues/state'
@@ -62,6 +63,8 @@ export function AnswerSheet({
   const [err, setErr] = useState<string | null>(null)
   const suggestion = useMemo(() => suggestAnswer(q, zone, layer), [q, zone, layer])
   const late = now > q.deadlineAt
+  /** Some types have nothing to switch to (thermometer): the server closes a Randomize as a veto. */
+  const randomizeVetoes = useQuestionTypes(city)?.find((t) => t.type === q.type)?.extra.randomize_vetoes === true
   // Buzz the hider's phone a minute before the deadline and when it passes.
   useTimerAlert(`answer:${q.id}`, shownEnd(q.deadlineAt, q.pausedLeftMs, now) - now)
   const kind = q.type === 'bonus' ? String(q.params.answer_kind ?? 'text') : q.type
@@ -252,7 +255,9 @@ export function AnswerSheet({
               </button>
             ))}
           </div>
-          <p className="muted small">Veto: no answer, no reward. Randomize: they get another question of this type.</p>
+          <p className="muted small">
+            Veto: no answer, no reward. Randomize: {randomizeVetoes ? 'on this type it counts as a veto too.' : 'they get another question of this type.'}
+          </p>
         </div>
       )}
       {err && <p className="bad">{err}</p>}
