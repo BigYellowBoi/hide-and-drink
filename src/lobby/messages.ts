@@ -104,7 +104,7 @@ const MESSAGES: Record<string, string> = {
   already_moving: 'You are already moving. Lock in your new bar.',
   same_bar: 'Pick a different bar from the one you are moving from.',
   hider_moving: 'The hiders are moving. You are frozen until their Move is over.',
-  plague_zone: "Plagued World: you're too close to where you last asked. Move further away first.",
+  plague_zone: "You're too close to where you already asked. Move further away first.",
   count_needed: 'Wait for the hiders to send their count first.',
   count_already_set: 'The count was already sent.',
   count_not_needed: "This card doesn't take a count.",

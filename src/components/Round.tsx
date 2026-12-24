@@ -631,8 +631,8 @@ function HiderView({
             <p className="muted small">
               {hiding.moving
                 ? moveRunning(play.move, now)
-                  ? `You played Move: ${formatClock(play.move.endsAt - now)} left.`
-                  : 'You played Move.'
+                  ? `You are moving: ${formatClock(play.move.endsAt - now)} left.`
+                  : 'You are moving.'
                 : clock.phase === 'hiding'
                   ? `${formatClock(clock.ms)} left to hide`
                   : 'Hiding is over. Lock one in now.'}
@@ -771,6 +771,8 @@ function SeekerView({
     () => (plagueKey ? plagueKey.split(';').map((k) => k.split(',').map(Number)).map(([lng, lat, radiusM]) => ({ lng, lat, radiusM })) : []),
     [plagueKey],
   )
+  // The card's own name: the library can rename it.
+  const plagueName = [...new Set(activePlagueSpots(cards, now).map((x) => cards.effects.find((e) => e.id === x.effectId)?.card.name))].filter(Boolean).join(' and ')
   const plagueLeft = fix
     ? Math.max(0, ...plague.map((x) => x.radiusM - distanceM([fix.lng, fix.lat], [x.lng, x.lat])))
     : 0
@@ -889,8 +891,8 @@ function SeekerView({
       {tab === 'ask' && plague.length > 0 && (
         <p className={plagueLeft > 0 ? 'flag' : 'ok small-note'} role="status">
           {plagueLeft > 0
-            ? `Plagued World: you're inside a no-question circle. Move ${Math.ceil(plagueLeft)} m further out (dashed yellow on the map).`
-            : 'Plagued World: you are clear of the no-question circles (dashed yellow on the map).'}
+            ? `${plagueName}: you're inside a no-question circle. Move ${Math.ceil(plagueLeft)} m further out (dashed yellow on the map).`
+            : `${plagueName}: you are clear of the no-question circles (dashed yellow on the map).`}
         </p>
       )}
       {tab === 'ask' && (
@@ -910,7 +912,7 @@ function SeekerView({
             blocked.length
               ? `Questions are blocked until you complete ${blocked.map((e) => e.card.name).join(' and ')}.`
               : plagueLeft > 0
-                ? `Plagued World: move ${Math.ceil(plagueLeft)} m further from where you last asked.`
+                ? `${plagueName}: move ${Math.ceil(plagueLeft)} m further from where you asked.`
               : frozen
                 ? 'You are frozen while the hiders move. Questions open when the time is up.'
                 : cards.moving

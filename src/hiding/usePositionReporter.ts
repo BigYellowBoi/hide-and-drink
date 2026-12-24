@@ -8,6 +8,25 @@ const sendPosition: Send = (sync, lng, lat, acc) => sync.reportPosition(lng, lat
 /** Hiders: the replay track only (server-side, hidden from everyone until the game ends). */
 export const sendTrack: Send = (sync, lng, lat, acc) => sync.reportTrack(lng, lat, acc)
 
+/** A fix older than this when sent is from before the phone was locked or lost GPS. */
+const OLD_FIX_MS = 30_000
+
+/** The last report made: when, which fix, and how old that fix was. */
+export interface LastReport {
+  at: number
+  fixAt: number
+  fixAgeMs: number
+}
+
+/**
+ * Whether to report this fix now: every intervalS, or at once when a playtest point was moved
+ * or the last report was an old fix (phone just unlocked) and a newer one is in.
+ */
+export function reportDue(fix: Fix, last: LastReport | null, now: number, intervalS: number): boolean {
+  if (!last || now - last.at >= intervalS * 1000) return true
+  return fix.at !== last.fixAt && (fix.fake === true || last.fixAgeMs > OLD_FIX_MS)
+}
+
 /**
  * Seekers: send the latest GPS fix to teammates (and the server's freeze check) every
  * intervalS while live. Nothing is queued: a fix that can't be sent now is replaced by the next.
@@ -33,24 +52,21 @@ export function usePositionReporter(
 
   useEffect(() => {
     if (!enabled) return
-    let last: number | null = null
-    let sentAt: number | null = null
+    let last: LastReport | null = null
     let inFlight = false
     const tick = async () => {
       const f = fixRef.current
       if (!f || !canActRef.current || inFlight) return
-      const moved = f.fake === true && f.at !== sentAt
-      if (!moved && last !== null && Date.now() - last < intervalS * 1000) return
+      if (!reportDue(f, last, Date.now(), intervalS)) return
       inFlight = true
       try {
         const res = await send(sync, f.lng, f.lat, f.accuracyM)
         if (res.ok) {
-          last = Date.now()
-          sentAt = f.at
-          setLastSent(last)
+          last = { at: Date.now(), fixAt: f.at, fixAgeMs: Date.now() - f.at }
+          setLastSent(last.at)
         } else if (res.code !== 'not_live') {
-          last = Date.now() // refused or failed: wait a full interval rather than retry every second
-          sentAt = f.at
+          // refused or failed: wait a full interval rather than retry every second
+          last = { at: Date.now(), fixAt: f.at, fixAgeMs: 0 }
         }
       } finally {
         inFlight = false

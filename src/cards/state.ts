@@ -951,7 +951,7 @@ function playedText(s: CardsState, card: CardDef, p: Record<string, unknown>): s
     case 'randomize':
       return p.as_veto === true ? 'Hider randomized the thermometer: counts as a veto (no reward)' : 'Hider randomized the question'
     case 'move':
-      return num(card.params.duration_s) ? 'Hider played Move' : 'Hider is moving to a new bar. Questions wait until they lock it in'
+      return num(card.params.duration_s) ? `Hider played ${card.name}` : 'Hider is moving to a new bar. Questions wait until they lock it in'
     case 'duplicate': {
       const dup = isObject(p.duplicate) ? str(p.duplicate.card_id) : null
       return `Duplicated ${dup ? cardOf(s, dup).name : 'a card'}`
