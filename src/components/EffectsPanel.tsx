@@ -110,12 +110,14 @@ export function BlockedBanner({
   onOpen?: () => void
 }) {
   return (
-    <div className="blocked-banner" role="status">
-      <strong>{what.charAt(0).toUpperCase() + what.slice(1)} blocked</strong>
-      <p>
-        {team === 'seekers' ? 'Until you complete ' : 'Seekers must complete '}
-        {effects.map((e) => e.card.name).join(' and ')}.
-      </p>
+    <div className="blocked-banner blocked-banner-action" role="status">
+      <div>
+        <strong>{what.charAt(0).toUpperCase() + what.slice(1)} blocked</strong>
+        <p>
+          {team === 'seekers' ? 'Until you complete ' : 'Seekers must complete '}
+          {effects.map((e) => e.card.name).join(' and ')}.
+        </p>
+      </div>
       {onOpen && (
         <button className="small" onClick={onOpen}>
           Open

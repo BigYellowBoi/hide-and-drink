@@ -206,7 +206,7 @@ export function ManualShadeSheet({ sync, question: q, city, playArea, ruled, lay
       />
       <section className="editor-sheet">
         <p className="small">{questionText(q)}</p>
-        <div className="segmented" role="group" aria-label="What the answer means">
+        <div className="segmented segmented-3" role="group" aria-label="What the answer means">
           {(
             [
               ['keep', 'Keep only'],

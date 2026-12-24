@@ -26,6 +26,9 @@
   /* iOS blurs ~14pt under the status bar in home-screen apps: drop anything top-pinned below it. */
   --hdrdrop: 0px;
 
+  /* Height of the round's bottom tab bar, without the safe area under it. */
+  --tabbar-h: 65px;
+
   color-scheme: dark;
   font-family: var(--font-body);
   font-size: 16px;
@@ -136,7 +139,21 @@ h3 {
 
 .small {
   font-size: 13px;
+  margin-top: 8px;
+}
+
+.app-version {
   margin-top: 24px;
+}
+
+/* A box whose only content isn't shown on this phone (e.g. alerts not set up). */
+.card:empty {
+  display: none;
+}
+
+.card > button.wide:first-child,
+.card > .slide:first-child {
+  margin-top: 0;
 }
 
 .ok {
@@ -1218,14 +1235,19 @@ details.card > summary h2 {
   filter: invert(1);
 }
 
-.maplibregl-ctrl-attrib {
+/* Prefixed to beat MapLibre's own stylesheet, which loads later with the map. */
+.game-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
   font-size: 12px;
   background: rgba(23, 34, 46, 0.8) !important;
   color: var(--text-muted);
 }
 
-.maplibregl-ctrl-attrib a {
+.game-map .maplibregl-ctrl-attrib a {
   color: var(--text-muted);
+}
+
+.game-map .maplibregl-compact-show .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
 }
 
 /* Play-area editor: full screen map with a bottom sheet. */
@@ -1244,6 +1266,10 @@ details.card > summary h2 {
   align-items: center;
   gap: 8px;
   padding: calc(env(safe-area-inset-top, 0px) + var(--hdrdrop) + 8px) 16px 8px;
+}
+
+.editor-bar > button:first-child {
+  justify-self: start;
 }
 
 .editor-title {
@@ -1487,50 +1513,41 @@ button.bar-row-selected {
 }
 
 .bar-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 1 1 50%;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .bar-meta {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  text-align: right;
   font-size: 13px;
   font-weight: 400;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
+/* A bar is selected: a solid strip sitting right on top of the tab bar, nothing showing between. */
 .picker-confirm {
-  position: sticky;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
-  z-index: 5;
-  margin-top: 16px;
-}
-
-/* A bar is selected: fixed just above the tab bar (or the bottom edge), full width. */
-.picker-confirm-floating {
   position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  left: 0;
+  right: 0;
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
   z-index: 45;
   margin: 0;
-  padding: 8px;
-  border-radius: var(--r-card);
+  padding: 8px 16px;
+  border-radius: 22px 22px 0 0;
   background: var(--surface);
   box-shadow: 0 -6px 24px rgb(0 0 0 / 0.35);
 }
 
-.game-body:has(.tabbar) .picker-confirm-floating {
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 72px);
+.picker-confirm > * {
+  max-width: 448px;
+  margin: 0 auto;
 }
 
-.picker-confirm-floating .bad {
-  margin: 0 0 8px;
-}
-
-/* Room under the list so the floating slider never covers the last bar. */
-.picker-confirm-spacer {
-  height: 96px;
+.picker-confirm .bad {
+  margin-bottom: 8px;
 }
 
 .freeze-banner {
@@ -1576,8 +1593,14 @@ button.bar-row-selected {
 
 /* ------------------------------------------------------------------ play (in-round) */
 
-.game-body:has(.tabbar) {
-  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+/* Room for the tab bar at the very end of the page, so it never covers the last lines. */
+.shell:has(.tabbar) {
+  padding-bottom: calc(24px + var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+}
+
+/* The floating lock-in slider needs room there too, or it covers Leave game and Fix something. */
+.shell:has(.picker-confirm) {
+  padding-bottom: calc(24px + 80px + var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
 }
 
 .tabbar {
@@ -1589,6 +1612,7 @@ button.bar-row-selected {
   display: flex;
   justify-content: center;
   gap: 4px;
+  min-height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
   padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px));
   background: var(--surface);
   border-top: 1px solid var(--line);
@@ -1599,6 +1623,7 @@ button.bar-row-selected {
   flex: 1;
   max-width: 160px;
   min-height: 48px;
+  padding-inline: 8px;
   background: transparent;
   border-color: transparent;
   color: var(--text-muted);
@@ -1611,8 +1636,8 @@ button.bar-row-selected {
 
 .tab-dot {
   position: absolute;
-  top: 8px;
-  right: 18px;
+  top: 5px;
+  right: 8px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -1797,13 +1822,14 @@ span.flag {
 
 .answer-buttons {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-top: 16px;
 }
 
 button.answer {
   min-height: 72px;
+  padding-inline: 12px;
   font-family: var(--font-display);
   font-size: 22px;
   background: transparent;
@@ -1984,6 +2010,8 @@ button.link {
 
 .tl-type {
   color: var(--type, var(--text));
+  /* Lighter than the band: purple and blue are too dark to read as small text. */
+  color: color-mix(in srgb, var(--type, var(--text)) 55%, white);
   font: 700 13px/1.2 var(--font-display);
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -2043,7 +2071,7 @@ button.link {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 0 0 8px;
+  margin: 16px 0 0;
   padding: 6px 8px 6px 14px;
   border-radius: var(--r-pill);
   background: var(--surface);
@@ -2159,6 +2187,10 @@ button.link {
   margin: 8px 0 0;
 }
 
+.ask > .type-tiles + .muted {
+  margin: 16px 0 12px;
+}
+
 .question-preview {
   margin: 12px 0;
   font-family: var(--font-display);
@@ -2174,13 +2206,15 @@ button.link {
 
 .answer-buttons.answer-list button.answer {
   min-height: 56px;
+  padding-inline: 20px;
   font-size: 17px;
   text-align: left;
 }
 
 .suggested-tag {
-  display: inline-block;
-  margin-left: 8px;
+  display: block;
+  width: fit-content;
+  margin: 4px auto 0;
   padding: 2px 8px;
   border-radius: var(--r-pill);
   background: var(--surface-2);
@@ -2189,6 +2223,10 @@ button.link {
   font-size: 13px;
   font-weight: 600;
   vertical-align: middle;
+}
+
+.answer-buttons.answer-list .suggested-tag {
+  margin-left: 0;
 }
 
 .answer-input {
@@ -2263,6 +2301,17 @@ button.link {
   line-height: 1;
 }
 
+.media-box-label > .small,
+.effect-strip .small,
+.effect-actions .small,
+.pcard-body > .small,
+.awake-toggle .small,
+.toast .small,
+.pick-prompt .small,
+.waiting .small {
+  margin-top: 0;
+}
+
 .media-box-label {
   display: flex;
   flex-direction: column;
@@ -2280,12 +2329,19 @@ video.photo-thumb {
   position: fixed;
   left: 12px;
   right: 12px;
-  bottom: calc(76px + env(safe-area-inset-bottom));
+  bottom: calc(var(--tabbar-h) + 12px + env(safe-area-inset-bottom, 0px));
   z-index: 60;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-width: 456px;
+  margin: 0 auto;
   pointer-events: none;
+}
+
+/* Above the lock-in slider, not over it. */
+.shell:has(.picker-confirm) .toast-stack {
+  bottom: calc(var(--tabbar-h) + 92px + env(safe-area-inset-bottom, 0px));
 }
 
 .toast {
@@ -2372,7 +2428,8 @@ button.pcard {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 12px;
+  min-height: 40px;
+  padding: 6px 12px;
   color: var(--bg);
   font-family: var(--font-display);
   font-size: 13px;
@@ -2426,6 +2483,12 @@ button.pcard {
   min-height: 260px;
 }
 
+/* Stacked with other cards: only as tall as its text. */
+.notice-card .pcard-large,
+.effect-list .pcard-large {
+  min-height: 0;
+}
+
 .hand-cast {
   margin-top: 16px;
 }
@@ -2462,7 +2525,7 @@ button.pcard {
   width: 44px;
   min-height: 44px;
   height: 44px;
-  margin: -6px -4px 0 0;
+  margin: 0 -2px 0 0;
   padding: 0;
   border: 0;
   border-radius: var(--r-pill);
@@ -2510,8 +2573,28 @@ button.pcard {
 }
 
 .hand-grid .pcard-small .pcard-band {
-  padding: 6px 36px 6px 8px;
+  min-height: 40px;
+  padding: 4px 30px 4px 8px;
   font-size: 12px;
+  letter-spacing: 0;
+  line-height: 1.15;
+}
+
+/* "Time bonus" goes on two lines rather than reading "TIME...". */
+.pcard-small .pcard-cat {
+  white-space: normal;
+  line-height: 1.15;
+}
+
+.hand-grid .pcard-info {
+  margin-right: -8px;
+}
+
+/* Three across is too narrow to read on the smallest phones. */
+@media (max-width: 359px) {
+  .hand-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .hand-grid .pcard-facts {
@@ -2593,7 +2676,7 @@ button.pcard {
 
 .draw-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(128px, calc(50% - 4px)), 1fr));
   gap: 8px;
   margin: 8px 0 16px;
 }
@@ -2621,10 +2704,43 @@ button.pcard {
   font-weight: 600;
 }
 
+/* Text and Open side by side: two of these at once still leave room for the map. */
+.blocked-banner-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .blocked-banner button {
   margin-top: 8px;
   background: var(--alert-ink);
+  border-color: var(--alert-ink);
   color: var(--alert);
+}
+
+.blocked-banner-action button {
+  flex-shrink: 0;
+  margin-top: 0;
+}
+
+.blocked-banner button.secondary {
+  background: transparent;
+  color: var(--alert-ink);
+}
+
+/* On yellow, timers and errors go dark: the usual white, amber and red vanish there. */
+.blocked-banner .bad,
+.blocked-banner .effect-bar .effect-bar-time {
+  color: var(--alert-ink);
+}
+
+.blocked-banner .effect-bar .effect-bar-track {
+  background: rgb(23 34 46 / 0.25);
+}
+
+.blocked-banner .effect-bar .effect-bar-fill {
+  background: var(--alert-ink);
 }
 
 /* The round's pinned banners (BannerStack): one sticky strip, so two banners never sit on top of
@@ -2643,6 +2759,11 @@ button.pcard {
   overscroll-behavior: contain;
 }
 
+/* Locked: the stale-state banner takes the pinned spot, so it never covers a freeze. */
+.game-body.locked .banner-stack {
+  position: static;
+}
+
 .banner-stack:empty {
   display: none;
 }
@@ -2656,6 +2777,23 @@ button.pcard {
 /* A freeze is the one thing to act on now: always first. */
 .banner-stack > .freeze-banner {
   order: -1;
+}
+
+/* Smallest phones: tighter banners, so two still leave the screen usable. */
+@media (max-width: 359px) {
+  .blocked-banner,
+  .freeze-banner {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+
+  .blocked-banner strong {
+    font-size: 14px;
+  }
+
+  .freeze-banner strong {
+    font-size: 22px;
+  }
 }
 
 /* Hider judging a curse: their own proof next to the seekers' (e.g. Sculling videos). */
@@ -2989,8 +3127,20 @@ textarea.mono {
   font-size: 13px;
 }
 
+.segmented-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.segmented-3 button {
+  padding-inline: 8px;
+}
+
 .segmented-4 {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.segmented-4 button {
+  padding-inline: 4px;
 }
 
 fieldset.field {
@@ -3242,6 +3392,10 @@ button.preset-delete.danger {
   gap: 8px;
 }
 
+.add-venue > * {
+  margin: 0;
+}
+
 /* Bar picker: what the other hiders are looking at (live, hiders only). */
 .team-picks {
   display: grid;
@@ -3361,6 +3515,11 @@ button.preset-delete.danger {
   text-align: left;
 }
 
+.fix-option .small {
+  margin-top: 0;
+  font-weight: 400;
+}
+
 .fix-option.on {
   border-color: var(--text);
 }
@@ -3380,10 +3539,6 @@ button.preset-delete.danger {
   color: var(--text-muted);
   font-size: 13px;
   font-weight: 600;
-}
-
-.fix-request button {
-  margin-top: 8px;
 }
 
 .log-override .log-dot {
@@ -3443,7 +3598,12 @@ button.pcard.type-card.type-card-spent {
 }
 
 .footer-actions.footer-split {
+  flex-wrap: nowrap;
   justify-content: space-between;
+}
+
+.footer-split button {
+  padding-inline: 16px;
 }
 
 /* Drinks for both teams: pinned on top until dismissed. */
@@ -3469,11 +3629,15 @@ button.pcard.type-card.type-card-spent {
   display: grid;
   gap: 12px;
 }
+.found-card p,
+.found-card .row {
+  margin: 0;
+}
 
 .score-lines {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 4px 16px;
+  gap: 4px 0;
   margin: 12px 0 0;
 }
 .score-lines dd {
@@ -3584,7 +3748,11 @@ button.past-main {
   background: transparent;
   color: var(--text);
   text-align: left;
+  font-weight: 400;
   min-height: 44px;
+}
+button.past-main .small {
+  margin-top: 0;
 }
 .past-title {
   font-weight: 600;
@@ -3619,7 +3787,7 @@ button.past-main {
 .replay-map {
   height: 52vh;
   min-height: 260px;
-  margin-bottom: 12px;
+  margin: 16px 0;
 }
 .replay-scrub {
   display: flex;
@@ -3635,7 +3803,7 @@ button.past-main {
   font-family: var(--font-display);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  min-width: 64px;
+  min-width: 76px;
   text-align: right;
 }
 .replay-buttons {
