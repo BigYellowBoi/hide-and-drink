@@ -18,7 +18,10 @@
 --     went back but the phones kept the later change, so the two disagreed.
 --   * an undo that clashes with something added since says undo_conflict, not a database error.
 -- _override_undo_vote
---   * an undo that moved cards sends the hiders the draw pile's count again (`pile_counted`).
+--   * undoing the undo of an undo marks the first fix as undone again, all the way down.
+--   * tells phones the pile count (`pile_counted`, hiders only) and the hand limit as they now are.
+-- play_card
+--   * a repeated send gets the same `seq` back as the first, with its follow-up events counted.
 -- _override_timer
 --   * hiding `end` after seeking began is refused (it restarted the hide clock from now), and
 --     taking away more hiding time than is left starts seeking now, not in the past.
@@ -85,12 +88,19 @@ language sql
 stable
 set search_path = ''
 as $$
-  with o as (
+  with recursive o as (
     select go.*, g.round as now_round,
            (select max(e.seq) from public.events e
              where e.game_id = go.game_id and e.payload ->> 'override_id' = go.id::text) as last_seq
       from public.game_overrides go join public.games g on g.id = go.game_id
      where go.id = p_override_id
+  ),
+  -- What it is about in the end: an undo, or the undo of an undo, is about the fix it started from.
+  chain as (
+    select id, kind, params from public.game_overrides where id = p_override_id
+    union all
+    select t.id, t.kind, t.params from chain h join public.game_overrides t
+      on h.kind = 'undo' and t.id::text = h.params ->> 'override_id'
   )
   select exists (select 1 from o where o.round is distinct from o.now_round and o.kind <> 'adjust_score')
       -- A later fix, still in force, changed the same value. (An undo and what it undid cancel out.)
@@ -102,6 +112,14 @@ as $$
          where l.op <> 'update' or exists (
            select 1 from jsonb_object_keys(c.after) k
             where c.before -> k is distinct from c.after -> k and l.before -> k is distinct from l.after -> k))
+      -- A later fix of the same kind that changed nothing (hand limit 8 when it was 8 already).
+      or exists (
+        select 1 from o join public.game_overrides lo on lo.game_id = o.game_id
+           and lo.id <> o.id and lo.undone_by is null and lo.kind <> 'undo'
+           and lo.kind = (select h.kind from chain h where h.kind <> 'undo' limit 1)
+         where not exists (select 1 from public.override_changes l where l.override_id = lo.id)
+           and exists (select 1 from public.events e
+                        where e.game_id = o.game_id and e.seq > o.last_seq and e.payload ->> 'override_id' = lo.id::text))
       -- A later move in the game was about one of these rows (a question, a curse, a card).
       or exists (
         select 1 from o
@@ -985,6 +1003,9 @@ declare
   v_req public.override_requests;
   v_target public.game_overrides;
   v_oid uuid := gen_random_uuid();
+  v_back public.game_overrides;
+  v_under public.game_overrides;
+  v_depth integer := 0;
   v_summary text;
   v_seq bigint;
 begin
@@ -1050,11 +1071,23 @@ begin
   perform set_config('hd.override_id', v_oid::text, true);
   perform public._undo_override(v_target.id);
   update public.game_overrides set undone_by = v_oid where id = v_target.id;
-  if v_target.kind = 'undo' then
-    update public.game_overrides set undone_by = null
-     where id = public._param_uuid(v_target.params, 'override_id');
-  end if;
+  -- Down the chain: undoing an undo brings its fix back; if that was an undo too, it counts
+  -- again, so the fix under it is undone again, and so on.
+  v_back := v_target;
+  while v_back.kind = 'undo' loop
+    select * into v_under from public.game_overrides where id = public._param_uuid(v_back.params, 'override_id');
+    exit when not found;
+    update public.game_overrides set undone_by = case when v_depth % 2 = 1 then v_back.id end where id = v_under.id;
+    v_depth := v_depth + 1;
+    v_back := v_under;
+  end loop;
   perform public._append_event(p_game_id, 'override_undone', jsonb_build_object('target_id', v_target.id));
+  -- Say what the limit is now: phones drop events, which goes wrong when a fix in between
+  -- set the limit it already had.
+  if v_back.kind = 'set_hand_limit' then
+    perform public._append_event(p_game_id, 'hand_limit_changed', jsonb_build_object(
+      'hand_limit', (select config -> 'hand_limit' from public.games where id = p_game_id)));
+  end if;
   -- The phones' pile count comes from draws, some of which this may have dropped.
   if exists (select 1 from public.override_changes where override_id = v_target.id and tbl = 'card_instances') then
     perform public._append_event(p_game_id, 'pile_counted', jsonb_build_object(
@@ -1083,6 +1116,228 @@ begin
 
   return public._record_result(p_client_action_id, v_uid, p_game_id,
     jsonb_build_object('game_id', p_game_id, 'seq', v_seq, 'override_id', v_oid));
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.play_card(p_game_id uuid, p_instance_id uuid, p_client_action_id uuid, p_last_seen_seq bigint, p_choice jsonb DEFAULT NULL::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := public._require_user();
+  v_media jsonb := case when jsonb_typeof(p_choice -> 'media') = 'object' then p_choice -> 'media' end;
+  v_result jsonb;
+  v_game public.games;
+  v_proof uuid;
+  v_card public.game_cards;
+  v_fresh boolean;
+  v_move boolean := false;
+  v_duration integer;
+  v_radius numeric;
+  v_bar public.hider_bars;
+  v_ids jsonb;
+  v_effect uuid;
+  v_qt public.question_types;
+  v_option jsonb;
+  v_bonus uuid[];
+  v_minutes numeric;
+  v_per numeric;
+  v_amount integer;
+  v_unit text;
+  v_mult numeric;
+  v_pending public.questions;
+  v_mine public.question_mines;
+begin
+  v_fresh := public._previous_result(p_client_action_id, v_uid) is null;
+  if v_fresh then
+    select g.* into v_card from public.card_instances i
+      join public.game_cards g on g.game_id = i.game_id and g.round = i.round and g.card_id = i.card_id
+     where i.id = p_instance_id and i.game_id = p_game_id and i.location = 'hand';
+    -- A Move with a period: checks the core doesn't make. Retries go straight to the core,
+    -- which returns the first result.
+    v_move := found and v_card.behaviour = 'powerup' and v_card.params ->> 'action' = 'move'
+              and public._cfg_num(v_card.params, '{duration_s}', 0) >= 1;
+    if v_move then
+      v_game := public._lock_game(p_game_id);
+      perform public._require_team(p_game_id, v_uid, 'hiders');
+      -- Not settled here: new events before the core's freshness check would make it stale.
+      if v_game.status = 'hiding'
+         and now() < v_game.round_started_at + make_interval(secs => v_game.hiding_period_s) then
+        raise exception 'not_seeking_yet' using errcode = 'P0001';
+      end if;
+      if exists (select 1 from public.hider_bars where game_id = p_game_id and round = v_game.round and frozen) then
+        raise exception 'endgame' using errcode = 'P0001';
+      end if;
+    end if;
+  end if;
+
+  v_result := public._play_card_core(p_game_id, p_instance_id, p_client_action_id, p_last_seen_seq,
+                                     case when p_choice is null then null else p_choice - 'media' end);
+  if not v_fresh then
+    return v_result;
+  end if;
+  select * into v_game from public.games where id = p_game_id;
+  v_effect := (v_result ->> 'effect_id')::uuid;
+
+  if v_move then
+    v_duration := public._cfg_num(v_card.params, '{duration_s}', 0)::integer;
+    v_radius := nullif(public._cfg_num(v_card.params, '{radius_m}', 0), 0);
+    update public.hider_bars
+       set move_from = geom, move_from_name = venue_name, move_radius_m = v_radius,
+           move_ends_at = now() + make_interval(secs => v_duration)
+     where game_id = p_game_id and round = v_game.round
+    returning * into v_bar;
+    -- The old bar goes to everyone: that's the card's price.
+    perform public._append_event(p_game_id, 'move_started', jsonb_build_object(
+      'round', v_game.round,
+      'instance_id', p_instance_id,
+      'from', jsonb_build_object(
+        'name', v_bar.move_from_name,
+        'lng', round(extensions.st_x(v_bar.move_from)::numeric, 6),
+        'lat', round(extensions.st_y(v_bar.move_from)::numeric, 6)),
+      'radius_m', v_radius,
+      'duration_s', v_duration,
+      'started_at', public._iso(now()),
+      'ends_at', public._iso(v_bar.move_ends_at)));
+    if v_card.params -> 'discard_hand' = 'true'::jsonb then
+      with d as (
+        update public.card_instances set location = 'discarded'
+         where game_id = p_game_id and round = v_game.round and location = 'hand'
+        returning id, card_id
+      )
+      select jsonb_agg(jsonb_build_object('instance_id', id, 'card_id', card_id)) into v_ids from d;
+      if v_ids is not null then
+        perform public._append_event(p_game_id, 'hand_discarded', jsonb_build_object(
+          'round', v_game.round, 'instance_id', p_instance_id, 'cards', v_ids), 'hiders');
+      end if;
+    end if;
+  end if;
+
+  -- Minefield: the question the hiders mine, kept from the seekers.
+  if v_card.params -> 'mine' = 'true'::jsonb and v_effect is not null then
+    select * into v_qt from public.question_types where city = v_game.city and type = p_choice -> 'mine' ->> 'type';
+    select o into v_option from jsonb_array_elements(v_qt.options) o where o ->> 'id' = p_choice -> 'mine' ->> 'option_id';
+    if v_qt.type is null or v_option is null then
+      raise exception 'invalid_choice' using errcode = 'P0001', detail = 'pick the question to mine';
+    end if;
+    if coalesce(v_option ->> 'reusable', 'false') <> 'true' and public._question_used(v_game, v_qt.type, v_option ->> 'id') then
+      raise exception 'invalid_choice' using errcode = 'P0001', detail = 'that question was already asked';
+    end if;
+    if exists (select 1 from public.question_bans b
+                where b.game_id = p_game_id and b.round = v_game.round
+                  and b.type = v_qt.type and b.option_id = v_option ->> 'id') then
+      raise exception 'invalid_choice' using errcode = 'P0001', detail = 'that question is banned, so it can''t be asked';
+    end if;
+    insert into public.question_mines (effect_id, game_id, round, type, option_id, label)
+    values (v_effect, p_game_id, v_game.round, v_qt.type, v_option ->> 'id',
+            coalesce(v_option ->> 'label', v_option ->> 'id'));
+    perform public._append_event(p_game_id, 'mine_set', jsonb_build_object(
+      'round', v_game.round, 'effect_id', v_effect, 'instance_id', p_instance_id,
+      'type', v_qt.type, 'option_id', v_option ->> 'id',
+      'label', coalesce(v_option ->> 'label', v_option ->> 'id')), 'hiders');
+  end if;
+
+  -- Randomize onto the mined question: asked all the same, so the mine goes off (as in
+  -- ask_question). Before, the mine could then never go off and the curse never cleared.
+  if v_card.params ->> 'action' = 'randomize' then
+    select * into v_pending from public.questions
+     where game_id = p_game_id and round = v_game.round and answered_at is null
+     order by asked_at desc limit 1;
+    if found then
+      select m.* into v_mine from public.question_mines m
+        join public.card_effects ce on ce.id = m.effect_id
+       where m.game_id = p_game_id and m.round = v_game.round and m.type = v_pending.type
+         and m.option_id = v_pending.option_id and m.triggered_at is null and ce.status = 'active'
+       order by ce.played_at limit 1
+      for update of m;
+      if found then
+        update public.questions set answered_at = now(), answered_by = null, closed_by = 'veto', late = false
+         where id = v_pending.id;
+        update public.question_mines set triggered_question_id = v_pending.id, triggered_at = now()
+         where effect_id = v_mine.effect_id;
+        update public.card_effects set blocks_questions = true where id = v_mine.effect_id;
+        perform public._append_event(p_game_id, 'mine_triggered', jsonb_build_object(
+          'round', v_game.round, 'effect_id', v_mine.effect_id, 'question_id', v_pending.id,
+          'type', v_mine.type, 'option_id', v_mine.option_id, 'label', v_mine.label,
+          'blocks_questions', true, 'randomized', true), 'all', null);
+      end if;
+    end if;
+  end if;
+
+  -- Time Bank: discard any number of time bonuses from the hand; the seekers drink for them.
+  if jsonb_typeof(v_card.params -> 'bank_time_bonuses') = 'object' then
+    v_bonus := public._uuid_list(coalesce(p_choice -> 'bonuses', '[]'::jsonb));
+    if (select count(distinct b) from unnest(v_bonus) b) <> cardinality(v_bonus)
+       or (select count(*) from public.card_instances i
+             join public.game_cards g on g.game_id = i.game_id and g.round = i.round and g.card_id = i.card_id
+            where i.game_id = p_game_id and i.round = v_game.round and i.location = 'hand'
+              and i.id = any (v_bonus) and g.behaviour = 'time_bonus') <> cardinality(v_bonus) then
+      raise exception 'invalid_choice' using errcode = 'P0001', detail = 'pick time bonus cards from your hand';
+    end if;
+    select coalesce(sum(public._cfg_num(g.params, '{minutes}', 0)), 0) into v_minutes
+      from public.card_instances i
+      join public.game_cards g on g.game_id = i.game_id and g.round = i.round and g.card_id = i.card_id
+     where i.id = any (v_bonus);
+    update public.card_instances set location = 'discarded' where id = any (v_bonus);
+    v_per := greatest(1, public._cfg_num(v_card.params, '{bank_time_bonuses,minutes_per}', 4));
+    v_amount := floor(v_minutes / v_per)::integer;
+    v_unit := coalesce(nullif(btrim(v_card.params -> 'bank_time_bonuses' ->> 'unit'), ''), 'drink');
+    insert into public.card_counts (instance_id, game_id, round, count, amount, set_by)
+    values (p_instance_id, p_game_id, v_game.round, null, v_amount, v_uid);
+    perform public._append_event(p_game_id, 'bonuses_banked', jsonb_build_object(
+      'round', v_game.round, 'instance_id', p_instance_id, 'discarded', to_jsonb(v_bonus),
+      'minutes', v_minutes, 'amount', v_amount), 'hiders');
+    perform public._append_event(p_game_id, 'card_count_set', jsonb_build_object(
+      'round', v_game.round, 'instance_id', p_instance_id, 'effect_id', null, 'count', null,
+      'amount', v_amount, 'unit', v_unit, 'name', v_card.name));
+    if v_amount > 0 then
+      perform public._card_drink_due(v_game, 'seekers', case when v_unit = 'shot' then 'shot' else 'drink' end,
+        format('%s: %s %s%s', v_card.name, v_amount, v_unit, case when v_amount = 1 then '' else 's' end), p_instance_id);
+    end if;
+  end if;
+
+  -- Prosperous Home: the hiding zone grows for the round.
+  if jsonb_typeof(v_card.params -> 'zone_radius_multiplier') = 'number' then
+    v_mult := (v_card.params ->> 'zone_radius_multiplier')::numeric;
+    if v_mult > 0 and v_mult <= 10 then
+      insert into public.zone_boosts (instance_id, game_id, round, multiplier)
+      values (p_instance_id, p_game_id, v_game.round, v_mult);
+      perform public._update_freeze(v_game);
+    end if;
+  end if;
+
+  v_result := v_result || jsonb_build_object('seq', (select last_seq from public.games where id = p_game_id));
+  update public.processed_actions set result = v_result where client_action_id = p_client_action_id;
+  if v_media is null then
+    return v_result;
+  end if;
+  select * into v_game from public.games where id = p_game_id;
+
+  -- The drink the hiders pay to cast it.
+  if v_media ? 'cost' then
+    select (e.payload ->> 'proof_id')::uuid into v_proof from public.events e
+     where e.game_id = p_game_id and e.type = 'drink_due'
+       and e.payload ->> 'instance_id' = p_instance_id::text and e.payload ->> 'team' = 'hiders'
+     order by e.seq limit 1;
+    if v_proof is not null then
+      perform public._prove_with_cast_media(v_game, v_proof, p_instance_id, v_media ->> 'cost');
+    end if;
+  end if;
+  -- The curse's first step (params.hider_proof).
+  if v_media ? 'setup' then
+    select d.id into v_proof from public.drink_proofs d
+      join public.card_effects ce on ce.id = d.effect_id
+     where ce.game_id = p_game_id and ce.instance_id = p_instance_id and d.kind = 'setup';
+    if v_proof is not null then
+      perform public._prove_with_cast_media(v_game, v_proof, p_instance_id, v_media ->> 'setup');
+    end if;
+  end if;
+
+  v_result := v_result || jsonb_build_object('seq', (select last_seq from public.games where id = p_game_id));
+  update public.processed_actions set result = v_result where client_action_id = p_client_action_id;
+  return v_result;
 end;
 $function$;
 

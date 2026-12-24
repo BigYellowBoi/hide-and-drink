@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(28);
+select plan(31);
 
 insert into auth.users (id) values
   ('11111111-1111-1111-1111-111111111111'),
@@ -198,6 +198,31 @@ select lives_ok($$ select pg_temp.ov('undo', jsonb_build_object('override_id', c
   'and then the one before it');
 select pg_temp.hider();
 select pg_temp.vote(((select payload from pg_temp.last_event('override_requested')) ->> 'request_id')::uuid, 'decline');
+-- A chain: undo a fix, undo that, and undo that too.
+select pg_temp.host();
+create temp table chain (n int, id uuid);
+grant all on chain to authenticated;
+insert into chain values (0, (pg_temp.ov('freeze', '{"frozen":true}') ->> 'override_id')::uuid);
+do $$
+declare v_req uuid;
+begin
+  for i in 1..3 loop
+    perform pg_temp.host();
+    v_req := (pg_temp.ov('undo', jsonb_build_object('override_id', (select id from chain where n = i - 1))) ->> 'request_id')::uuid;
+    perform pg_temp.hider();
+    insert into chain values (i, (pg_temp.vote(v_req) ->> 'override_id')::uuid);
+  end loop;
+end $$;
+reset role;
+select is((select array_agg(o.undone_by is not null order by c.n) from chain c join public.game_overrides o using (id)),
+  array[true, false, true, false], 'undoing the undo of an undo leaves the fix itself undone');
+set local role authenticated;
+select pg_temp.host();
+select set_config('test.o5', pg_temp.ov('set_hand_limit', '{"limit":8}') ->> 'override_id', true);
+select throws_ok($$ select pg_temp.ov('undo', jsonb_build_object('override_id', current_setting('test.o2'))) $$,
+  'P0001', 'undo_conflict', 'nor under a later one that set the value it already had');
+select is((select payload ->> 'hand_limit' from pg_temp.last_event('hand_limit_changed')), '8', 'the last limit phones hear is the current one');
+select pg_temp.hider();
 select set_config('test.o4', pg_temp.ov('draw_cards', '{"count":2,"pick":1}') ->> 'override_id', true);
 reset role;
 select set_config('test.pile', (select count(*) from public.card_instances where game_id = pg_temp.gid() and location = 'pile')::text, true);
