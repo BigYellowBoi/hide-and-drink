@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(31);
+select plan(32);
 
 insert into auth.users (id) values
   ('11111111-1111-1111-1111-111111111111'),
@@ -235,6 +235,21 @@ select is((select array[visibility::text, payload ->> 'pile_left'] from pg_temp.
   array['hiders', (current_setting('test.pile')::int + 2)::text], 'undoing a draw tells the hiders, and only them, the new pile count');
 select ok(not has_function_privilege('authenticated', 'public._undo_clashes(uuid)', 'execute'), 'the undo check is not callable by phones');
 set local role authenticated;
+
+-- ---------------------------------------------------------------- a reward card with no multiplier
+
+reset role;
+update public.game_cards set params = params - 'reward_multiplier'
+ where game_id = pg_temp.gid() and card_id = 'double_next_rewards';
+set local role authenticated;
+select pg_temp.hider();
+select pg_temp.ov('give_card', '{"card_id":"double_next_rewards"}');
+reset role;
+select set_config('test.mod', (select id::text from public.card_instances
+  where game_id = pg_temp.gid() and card_id = 'double_next_rewards' and location = 'hand' limit 1), true);
+set local role authenticated;
+select public.play_card(pg_temp.gid(), current_setting('test.mod')::uuid, pg_temp.n(), pg_temp.seq());
+select is((select payload ->> 'reward_multiplier' from pg_temp.last_event('card_played')), '2', 'plays as x2, as the editor says');
 
 -- ---------------------------------------------------------------- requests close with the round
 
