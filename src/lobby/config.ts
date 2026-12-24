@@ -87,7 +87,7 @@ export const SETTINGS: readonly Setting[] = [
     group: 'hiding',
     label: 'Hiding zone radius',
     description: 'How far from their bar the hiders may be.',
-    info: 'Hiders may be inside their bar or outdoors within this distance of it, but not in any other building. Shading treats a bar as possible while any part of this circle is left.',
+    info: 'Hiders may be inside their bar or outdoors within this distance of it, but not in any other building. The shading on the seeker map shows where the hiders themselves can be, so their bar can be up to this far outside it.',
     input: { kind: 'number', control: 'stepper', unit: 'km', min: 25, max: 500, step: 25 },
   },
   {
