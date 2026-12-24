@@ -104,6 +104,8 @@ describe('deriveCards', () => {
     const d = deriveCards([started, drawn])
     expect(d.draws).toHaveLength(1)
     expect(d.pileLeft).toBe(3)
+    const recount: GameEvent = { ...drawn, seq: drawn.seq + 50, type: 'pile_counted', payload: { round: 1, pile_left: 4 } }
+    expect(deriveCards([started, drawn, recount]).pileLeft).toBe(4)
     const k = deriveCards([started, drawn, kept])
     expect(k.draws).toEqual([])
     expect(k.hand).toEqual([{ instanceId: 'i1', cardId: 'cuisine' }])

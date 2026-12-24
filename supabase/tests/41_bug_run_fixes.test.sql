@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(23);
+select plan(28);
 
 insert into auth.users (id) values
   ('11111111-1111-1111-1111-111111111111'),
@@ -182,6 +182,35 @@ update public.card_effects set ends_at = now() - interval '1 second' where id = 
 set local role authenticated;
 select lives_ok($$ select pg_temp.ask() $$, 'and stops when its time is up');
 
+-- ---------------------------------------------------------------- undo
+
+select pg_temp.host();
+select set_config('test.o1', pg_temp.ov('set_hand_limit', '{"limit":3}') ->> 'override_id', true);
+select set_config('test.o2', pg_temp.ov('set_hand_limit', '{"limit":8}') ->> 'override_id', true);
+select set_config('test.o3', pg_temp.ov('set_hand_limit', '{"limit":3}') ->> 'override_id', true);
+select throws_ok($$ select pg_temp.ov('undo', jsonb_build_object('override_id', current_setting('test.o1'))) $$,
+  'P0001', 'undo_conflict', 'a fix cannot be undone under later ones, even if the value reads the same');
+select set_config('test.u', pg_temp.ov('undo', jsonb_build_object('override_id', current_setting('test.o3'))) ->> 'request_id', true);
+select pg_temp.hider();
+select lives_ok($$ select pg_temp.vote(current_setting('test.u')::uuid) $$, 'the latest one can');
+select pg_temp.host();
+select lives_ok($$ select pg_temp.ov('undo', jsonb_build_object('override_id', current_setting('test.o2'))) $$,
+  'and then the one before it');
+select pg_temp.hider();
+select pg_temp.vote(((select payload from pg_temp.last_event('override_requested')) ->> 'request_id')::uuid, 'decline');
+select set_config('test.o4', pg_temp.ov('draw_cards', '{"count":2,"pick":1}') ->> 'override_id', true);
+reset role;
+select set_config('test.pile', (select count(*) from public.card_instances where game_id = pg_temp.gid() and location = 'pile')::text, true);
+set local role authenticated;
+select set_config('test.u', pg_temp.ov('undo', jsonb_build_object('override_id', current_setting('test.o4'))) ->> 'request_id', true);
+select pg_temp.host();
+select pg_temp.vote(current_setting('test.u')::uuid);
+reset role;
+select is((select array[visibility::text, payload ->> 'pile_left'] from pg_temp.last_event('pile_counted')),
+  array['hiders', (current_setting('test.pile')::int + 2)::text], 'undoing a draw tells the hiders, and only them, the new pile count');
+select ok(not has_function_privilege('authenticated', 'public._undo_clashes(uuid)', 'execute'), 'the undo check is not callable by phones');
+set local role authenticated;
+
 -- ---------------------------------------------------------------- requests close with the round
 
 select pg_temp.host();
@@ -192,7 +221,7 @@ set local role authenticated;
 select pg_temp.seeker();
 select public.found_hider(pg_temp.gid(), pg_temp.n(), pg_temp.seq());
 reset role;
-select is((select array_agg(distinct resolution) from public.override_requests where game_id = pg_temp.gid()), array['round_over'],
+select is((select array_agg(distinct resolution) from public.override_requests where game_id = pg_temp.gid() and kind = 'give_card'), array['round_over'],
   'an open request closes when the round ends');
 select is((select array[visibility::text, coalesce(actor_id::text, 'none'), jsonb_array_length(payload -> 'request_ids')::text]
   from pg_temp.last_event('requests_closed')), array['all', 'none', '1'], 'in one public event with no actor');

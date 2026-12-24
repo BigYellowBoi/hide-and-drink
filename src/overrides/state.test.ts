@@ -60,6 +60,17 @@ describe('undo', () => {
     expect(effectiveEvents(events).map((e) => e.type)).toEqual(['penalty_added', 'override_undone'])
   })
 
+  it("offers this round's fixes and score changes, not older fixes", () => {
+    const o = deriveOverrides([
+      started(),
+      ev('override', { override_id: 'old', kind: 'set_hand_limit', summary: 'Hand limit 3', reason: 'r' }),
+      ev('override', { override_id: 'score', kind: 'adjust_score', summary: 'Score', reason: 'r' }),
+      started(),
+      ev('override', { override_id: 'new', kind: 'set_hand_limit', summary: 'Hand limit 8', reason: 'r' }),
+    ]).overrides
+    expect(o.filter((x) => x.undoable).map((x) => x.id)).toEqual(['score', 'new'])
+  })
+
   it('leaves the log as it is when nothing is undone', () => {
     const events = [ev('override', { override_id: 'o1' })]
     expect(effectiveEvents(events)).toBe(events)

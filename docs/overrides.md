@@ -21,7 +21,7 @@ This is the audit of `supabase/migrations/` (up to `20261219090100_rounds_scorin
   - Once each team has said yes, the undo runs. Its `override` event records `confirmed_by` (one player per team). Undoing a hider-only fix shows seekers only its public summary, never the details.
   - Every row an override changes is captured (`override_changes`, by a trigger while `hd.override_id` is set).
   - Every event it appends carries `payload.override_id`.
-  - Undo restores the rows, newest change first. It refuses `undo_conflict` if any of those rows has changed since. Then it logs `override_undone`.
+  - Undo restores the rows, newest change first. It refuses `undo_conflict`, as soon as someone asks, if any of those rows has changed since, if a later fix or move touched the same thing (even if it reads the same again), or if the fix is from an earlier round (score changes aside). Then it logs `override_undone`, and a hiders-only `pile_counted` when cards moved.
   - Phones drop the undone override's events (`src/overrides/state.ts`, `effectiveEvents`). The audit row stays, struck through.
   - An undo can be undone too. A host-wide undo of ordinary actions (step 12) can build on the same capture.
 - **Tables:** `game_overrides`, `override_changes`, `override_requests` and `timer_pauses` have no client access.

@@ -378,7 +378,7 @@ export function FixSomething({ sync, lobby, play, cards, overrides, userId, team
           <Pick
             label="Fix to undo"
             value={String(params.override_id ?? '')}
-            options={overrides.overrides.filter((x) => !x.undone).map((x) => ({ value: x.id, label: x.detail ?? x.summary }))}
+            options={overrides.overrides.filter((x) => x.undoable).map((x) => ({ value: x.id, label: x.detail ?? x.summary }))}
             onChange={(v) => set('override_id', v)}
           />
         )

@@ -49,6 +49,8 @@ export interface OverrideEntry {
   detail: string | null
   private: boolean
   undone: boolean
+  /** Worth offering to undo: this round's fixes and score changes. The server refuses older ones. */
+  undoable: boolean
   /** Undo: the override it undid. */
   targetId: string | null
   params: Record<string, unknown>
@@ -79,6 +81,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 /** All overrides and requests from the full log (pass the raw events, not effectiveEvents). */
 export function deriveOverrides(events: readonly GameEvent[]): OverridesState {
   const undone = undoneOverrides(events)
+  const roundStart = events.findLast((e) => e.type === 'game_started')?.seq ?? 0
   const overrides: OverrideEntry[] = []
   const requests = new Map<string, OverrideRequest>()
   const details = new Map<string, string>()
@@ -126,6 +129,7 @@ export function deriveOverrides(events: readonly GameEvent[]): OverridesState {
         detail: null,
         private: p.private === true,
         undone: undone.has(id),
+        undoable: !undone.has(id) && (e.seq > roundStart || p.kind === 'adjust_score'),
         targetId: str(p.target_id),
         params: isObject(p.params) ? p.params : {},
       })
