@@ -139,23 +139,39 @@ export class PutError extends Error {
   }
 }
 
+/** An upload that sends nothing for this long has lost its connection: start it again. */
+const STALLED_MS = 45_000
+
 /** PUT a blob to a presigned URL, reporting bytes sent. */
 export function putWithProgress(
   url: string,
   blob: Blob,
   contentType: string,
   onProgress: (loaded: number, total: number) => void,
+  stalledMs = STALLED_MS,
 ): Promise<void> {
-  return new Promise((resolve, reject) => {
+  let watch: ReturnType<typeof setTimeout> | undefined
+  return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
+    const alive = () => {
+      clearTimeout(watch)
+      watch = setTimeout(() => {
+        reject(new PutError(0))
+        xhr.abort()
+      }, stalledMs)
+    }
     xhr.open('PUT', url)
     xhr.setRequestHeader('Content-Type', contentType)
-    xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : blob.size)
+    xhr.upload.onprogress = (e) => {
+      alive()
+      onProgress(e.loaded, e.lengthComputable ? e.total : blob.size)
+    }
     xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new PutError(xhr.status)))
     xhr.onerror = () => reject(new PutError(0))
     xhr.ontimeout = () => reject(new PutError(0))
+    alive()
     xhr.send(blob)
-  })
+  }).finally(() => clearTimeout(watch))
 }
 
 /** Network trouble, an expired URL (403) or a server hiccup: worth another go. */

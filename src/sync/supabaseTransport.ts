@@ -4,6 +4,13 @@ import { parsePosition, type GameEvent, type SeekerPosition, type Team } from '.
 
 const PAGE = 500
 
+/**
+ * Give up on an action's request after this long. A phone going from wifi to mobile can leave
+ * one hanging for a minute or more with its button stuck on "Sending…". The caller tries again
+ * with the same client_action_id, so the server still applies it at most once.
+ */
+const CALL_TIMEOUT_MS = 12_000
+
 /** Signed-in user id. Signs in anonymously on first use; the session persists on the device. */
 export async function ensureSignedIn(client: SupabaseClient): Promise<string> {
   const { data } = await client.auth.getSession()
@@ -18,7 +25,7 @@ export async function ensureSignedIn(client: SupabaseClient): Promise<string> {
   return session.user.id
 }
 
-export function supabaseTransport(client: SupabaseClient): SyncTransport {
+export function supabaseTransport(client: SupabaseClient, callTimeoutMs = CALL_TIMEOUT_MS): SyncTransport {
   return {
     signIn: () => ensureSignedIn(client),
 
@@ -95,14 +102,24 @@ export function supabaseTransport(client: SupabaseClient): SyncTransport {
     },
 
     async call(fn, args): Promise<ActionResult> {
+      const abort = new AbortController()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('timeout'))
+          abort.abort()
+        }, callTimeoutMs)
+      })
       try {
-        const { data, error, status } = await client.rpc(fn, args)
+        const { data, error, status } = await Promise.race([client.rpc(fn, args).abortSignal(abort.signal), timeout])
         if (!error) return { ok: true, data }
         // P0001 = our own raise exception: the server saw it and refused. Not retryable.
         const retryable = error.code !== 'P0001' && (status === 0 || status >= 500)
         return { ok: false, code: error.code === 'P0001' ? error.message : error.code || 'request_failed', message: error.message, retryable }
       } catch (e) {
         return { ok: false, code: 'network', message: e instanceof Error ? e.message : String(e), retryable: true }
+      } finally {
+        clearTimeout(timer)
       }
     },
   }

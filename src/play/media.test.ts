@@ -1,6 +1,6 @@
 import { FunctionsFetchError, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MediaError, PutError, mediaName, photoType, retryable, uploadMedia, withRetry, type UploadProgress } from './media'
+import { MediaError, PutError, mediaName, photoType, retryable, putWithProgress, uploadMedia, withRetry, type UploadProgress } from './media'
 
 vi.mock('./photos', async (orig) => ({
   ...(await orig<typeof import('./photos')>()),
@@ -205,5 +205,22 @@ describe('uploadMedia', () => {
     const huge = { size: 2_000_000_001, type: 'video/mp4' } as Blob
     const { client } = fakeClient(() => ({ error: httpError(400, { error: 'media_too_big' }) }))
     await expect(uploadMedia(client, target, huge, () => {}, noWait)).rejects.toThrow(/4K 30 fps/)
+  })
+})
+
+describe('putWithProgress', () => {
+  it('gives up on an upload that stops moving, so it can be tried again', async () => {
+    let aborted = 0
+    class StuckXhr extends FakeXhr {
+      send() {}
+      abort() {
+        aborted++
+      }
+    }
+    vi.stubGlobal('XMLHttpRequest', StuckXhr)
+    const err = await putWithProgress('https://r2/x', new Blob(['abc']), 'image/jpeg', () => {}, 10).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(PutError)
+    expect(retryable(err)).toBe(true)
+    expect(aborted).toBe(1)
   })
 })
