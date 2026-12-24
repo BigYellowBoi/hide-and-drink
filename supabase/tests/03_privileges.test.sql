@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(2);
+select plan(3);
 
 select is(
   array(
@@ -37,6 +37,12 @@ select is(
   ],
   'signed-in clients can call only the allow-listed functions'
 );
+
+select is(
+  (select array_agg(distinct c.relname::text) from pg_class c, unnest(array['anon', 'authenticated']) r, unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) p
+    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and has_table_privilege(r, c.oid, p)
+      and not exists (select 1 from pg_depend d where d.objid = c.oid and d.deptype = 'e')),
+  null, 'phones have no write privilege on any table');
 
 select * from finish();
 rollback;

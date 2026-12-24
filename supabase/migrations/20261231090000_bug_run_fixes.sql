@@ -2098,3 +2098,7 @@ begin
     'question_id', v_new.id));
 end;
 $function$;
+
+-- trivia_questions missed the revoke every other private table has. Row level security already
+-- hid it (it has no policy); this is the second lock.
+revoke all on public.trivia_questions from public, anon, authenticated;
