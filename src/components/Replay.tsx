@@ -269,8 +269,10 @@ function StepView({
       <li className="tl-row replay-round">
         <span className="log-dot" aria-hidden="true" />
         <span>
-          <strong>Round {step.round} starts.</strong> {names((r?.hiders ?? []).map((id) => ({ userId: id, name: nameOf(id) })))} hide
-          {r?.bar ? ` at ${r.bar.name}` : ''}; {names(seekers.map((p) => ({ userId: p.user_id, name: p.name })))} seek.
+          <strong>Round {step.round} starts.</strong> {names((r?.hiders ?? []).map((id) => ({ userId: id, name: nameOf(id) })))}{' '}
+          {r?.hiders.length === 1 ? 'hides' : 'hide'}
+          {r?.bar ? ` at ${r.bar.name}` : ''}; {names(seekers.map((p) => ({ userId: p.user_id, name: p.name })))}{' '}
+          {seekers.length === 1 ? 'seeks' : 'seek'}.
         </span>
       </li>
     )

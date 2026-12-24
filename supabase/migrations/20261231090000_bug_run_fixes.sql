@@ -12,6 +12,13 @@
 --     waiting, instead of running for ever.
 --   * give_card works for a library card that isn't in the deck (its copy count broke a check).
 --   * move_player refuses to take the last hider off the hiders (`last_on_team`).
+-- _undo_override, _override_undo_request (new helper _undo_clashes)
+--   * undo also refuses when something else has touched the same rows since, even if they read
+--     the same again (hand limit 6 -> 3 -> 8 -> 3), and fixes from an earlier round. The server
+--     went back but the phones kept the later change, so the two disagreed.
+--   * an undo that clashes with something added since says undo_conflict, not a database error.
+-- _override_undo_vote
+--   * an undo that moved cards sends the hiders the draw pile's count again (`pile_counted`).
 -- _override_timer
 --   * hiding `end` after seeking began is refused (it restarted the hide clock from now), and
 --     taking away more hiding time than is left starts seeking now, not in the past.
@@ -68,6 +75,42 @@ for each row
 when (old.status in ('hiding', 'seeking')
       and (new.status not in ('hiding', 'seeking') or new.round is distinct from old.round))
 execute function public._close_round_requests();
+
+-- Whether undoing an override would go wrong: it belongs to an earlier round (a score change
+-- aside), or something since has changed the same values or acted on the same rows. Phones undo
+-- by leaving the override's events out, which only matches the server if nothing built on them.
+create function public._undo_clashes(p_override_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  with o as (
+    select go.*, g.round as now_round,
+           (select max(e.seq) from public.events e
+             where e.game_id = go.game_id and e.payload ->> 'override_id' = go.id::text) as last_seq
+      from public.game_overrides go join public.games g on g.id = go.game_id
+     where go.id = p_override_id
+  )
+  select exists (select 1 from o where o.round is distinct from o.now_round and o.kind <> 'adjust_score')
+      -- A later fix, still in force, changed the same value. (An undo and what it undid cancel out.)
+      or exists (
+        select 1 from o
+          join public.override_changes c on c.override_id = o.id and c.op = 'update'
+          join public.override_changes l on l.tbl = c.tbl and l.pk = c.pk and l.id > c.id and l.override_id <> c.override_id
+          join public.game_overrides lo on lo.id = l.override_id and lo.undone_by is null and lo.kind <> 'undo'
+         where l.op <> 'update' or exists (
+           select 1 from jsonb_object_keys(c.after) k
+            where c.before -> k is distinct from c.after -> k and l.before -> k is distinct from l.after -> k))
+      -- A later move in the game was about one of these rows (a question, a curse, a card).
+      or exists (
+        select 1 from o
+          join public.override_changes c on c.override_id = o.id and c.pk ? 'id' and c.tbl <> 'games'
+          join public.events e on e.game_id = o.game_id and e.seq > o.last_seq
+           and not e.payload ? 'override_id' and e.type not like 'override%'
+           and strpos(e.payload::text, c.pk ->> 'id') > 0);
+$$;
+revoke execute on function public._undo_clashes(uuid) from public, anon, authenticated;
 
 
 CREATE OR REPLACE FUNCTION public._override_is_private(p_game_id uuid, p_kind text, p_params jsonb)
@@ -799,6 +842,244 @@ begin
     v_seq := public._append_event(p_game_id, 'override_detail', jsonb_build_object(
       'override_id', v_oid, 'summary', v_detail), 'hiders');
   end if;
+
+  return public._record_result(p_client_action_id, v_uid, p_game_id,
+    jsonb_build_object('game_id', p_game_id, 'seq', v_seq, 'override_id', v_oid));
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public._undo_override(p_override_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  c public.override_changes;
+  v_keys text;
+  v_where text;
+  v_cur jsonb;
+  v_cols text;
+  k text;
+begin
+  if public._undo_clashes(p_override_id) then
+    raise exception 'undo_conflict' using errcode = 'P0001';
+  end if;
+  for c in select * from public.override_changes where override_id = p_override_id order by id desc loop
+    select string_agg(format('%I', key), ', ') into v_keys from jsonb_object_keys(c.pk) key;
+    v_where := format('(%s) = (select %s from jsonb_populate_record(null::public.%I, $1))', v_keys, v_keys, c.tbl);
+    execute format('select to_jsonb(t) from public.%I t where %s', c.tbl, v_where) into v_cur using c.pk;
+    if c.tbl = 'games' then
+      v_cur := v_cur - 'last_seq' - 'updated_at';
+    end if;
+
+    if c.op = 'insert' then
+      if v_cur is null or v_cur <> c.after then
+        raise exception 'undo_conflict' using errcode = 'P0001', detail = c.tbl;
+      end if;
+      execute format('delete from public.%I where %s', c.tbl, v_where) using c.pk;
+    elsif c.op = 'delete' then
+      if v_cur is not null then
+        raise exception 'undo_conflict' using errcode = 'P0001', detail = c.tbl;
+      end if;
+      execute format('insert into public.%I select * from jsonb_populate_record(null::public.%I, $1)', c.tbl, c.tbl)
+        using c.before;
+    else
+      v_cols := null;
+      for k in select key from jsonb_object_keys(c.after) key loop
+        if c.before -> k is distinct from c.after -> k then
+          if v_cur is null or v_cur -> k is distinct from c.after -> k then
+            raise exception 'undo_conflict' using errcode = 'P0001', detail = c.tbl || '.' || k;
+          end if;
+          v_cols := concat_ws(', ', v_cols, format('%I', k));
+        end if;
+      end loop;
+      if v_cols is not null then
+        execute format('update public.%I set (%s) = (select %s from jsonb_populate_record(null::public.%I, $2)) where %s',
+          c.tbl, v_cols, v_cols, c.tbl, v_where) using c.pk, c.before;
+      end if;
+    end if;
+  end loop;
+exception when unique_violation or foreign_key_violation or check_violation then
+  -- Something added since took the place of what would come back.
+  raise exception 'undo_conflict' using errcode = 'P0001';
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public._override_undo_request(p_game_id uuid, p_params jsonb, p_reason text, p_client_action_id uuid, p_last_seen_seq bigint)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := public._require_user();
+  v_prev jsonb := public._previous_result(p_client_action_id, v_uid);
+  v_game public.games;
+  v_me public.players;
+  v_reason text := btrim(coalesce(p_reason, ''));
+  v_target public.game_overrides;
+  v_req public.override_requests;
+  v_seq bigint;
+begin
+  if v_prev is not null then
+    return v_prev;
+  end if;
+
+  v_game := public._lock_game(p_game_id);
+  select * into v_me from public.players where game_id = p_game_id and user_id = v_uid;
+  if not found or v_me.team is null then
+    raise exception 'not_a_player' using errcode = 'P0001';
+  end if;
+  if v_game.status = 'ended' then
+    raise exception 'game_ended' using errcode = 'P0001';
+  end if;
+  if v_game.status not in ('hiding', 'seeking') then
+    raise exception 'round_not_running' using errcode = 'P0001';
+  end if;
+  if char_length(v_reason) not between 1 and 120 then
+    raise exception 'invalid_reason' using errcode = 'P0001';
+  end if;
+  perform public._require_fresh(p_game_id, v_uid, p_last_seen_seq);
+
+  select * into v_target from public.game_overrides
+   where id = public._param_uuid(coalesce(p_params, '{}'::jsonb), 'override_id') and game_id = p_game_id;
+  if not found then
+    raise exception 'override_not_found' using errcode = 'P0001';
+  end if;
+  if v_target.undone_by is not null then
+    raise exception 'already_undone' using errcode = 'P0001';
+  end if;
+  -- Say so now, not after the other team has agreed.
+  if public._undo_clashes(v_target.id) then
+    raise exception 'undo_conflict' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.override_requests
+              where game_id = p_game_id and kind = 'undo' and resolved_at is null
+                and params ->> 'override_id' = v_target.id::text) then
+    raise exception 'undo_already_requested' using errcode = 'P0001';
+  end if;
+
+  insert into public.override_requests (game_id, round, kind, params, reason, requested_by, confirmed_hiders, confirmed_seekers)
+  values (p_game_id, v_game.round, 'undo', jsonb_build_object('override_id', v_target.id), v_reason, v_uid,
+          case when v_me.team = 'hiders' then v_uid end, case when v_me.team = 'seekers' then v_uid end)
+  returning * into v_req;
+
+  v_seq := public._append_event(p_game_id, 'override_requested', jsonb_build_object(
+    'request_id', v_req.id, 'kind', 'undo', 'reason', v_reason, 'by', v_uid, 'team', v_me.team,
+    'params', v_req.params, 'summary', 'Undo: ' || coalesce(v_target.summary, v_target.kind)));
+
+  return public._record_result(p_client_action_id, v_uid, p_game_id,
+    jsonb_build_object('game_id', p_game_id, 'seq', v_seq, 'request_id', v_req.id, 'pending', true));
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public._override_undo_vote(p_game_id uuid, p_request_id uuid, p_kind text, p_client_action_id uuid, p_last_seen_seq bigint)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := public._require_user();
+  v_prev jsonb := public._previous_result(p_client_action_id, v_uid);
+  v_game public.games;
+  v_me public.players;
+  v_req public.override_requests;
+  v_target public.game_overrides;
+  v_oid uuid := gen_random_uuid();
+  v_summary text;
+  v_seq bigint;
+begin
+  if v_prev is not null then
+    return v_prev;
+  end if;
+
+  v_game := public._lock_game(p_game_id);
+  select * into v_me from public.players where game_id = p_game_id and user_id = v_uid;
+  if not found or v_me.team is null then
+    raise exception 'not_a_player' using errcode = 'P0001';
+  end if;
+  select * into v_req from public.override_requests
+   where id = p_request_id and game_id = p_game_id and kind = 'undo' for update;
+  if not found or v_req.resolved_at is not null then
+    raise exception 'request_not_open' using errcode = 'P0001';
+  end if;
+  if p_kind not in ('confirm', 'decline') then
+    raise exception 'invalid_override' using errcode = 'P0001', detail = 'confirm or decline';
+  end if;
+  if v_game.status not in ('hiding', 'seeking') then
+    raise exception 'round_not_running' using errcode = 'P0001';
+  end if;
+  perform public._require_fresh(p_game_id, v_uid, p_last_seen_seq);
+
+  if p_kind = 'decline' then
+    update public.override_requests set resolved_at = now(), resolution = 'declined' where id = v_req.id;
+    v_seq := public._append_event(p_game_id, 'override_declined', jsonb_build_object(
+      'request_id', v_req.id, 'kind', 'undo', 'by', v_uid, 'team', v_me.team));
+    return public._record_result(p_client_action_id, v_uid, p_game_id,
+      jsonb_build_object('game_id', p_game_id, 'seq', v_seq));
+  end if;
+
+  if (v_me.team = 'hiders' and v_req.confirmed_hiders is not null)
+     or (v_me.team = 'seekers' and v_req.confirmed_seekers is not null) then
+    raise exception 'already_confirmed' using errcode = 'P0001';
+  end if;
+  update public.override_requests
+     set confirmed_hiders = case when v_me.team = 'hiders' then v_uid else confirmed_hiders end,
+         confirmed_seekers = case when v_me.team = 'seekers' then v_uid else confirmed_seekers end
+   where id = v_req.id
+  returning * into v_req;
+  v_seq := public._append_event(p_game_id, 'override_confirmed', jsonb_build_object(
+    'request_id', v_req.id, 'by', v_uid, 'team', v_me.team));
+
+  if v_req.confirmed_hiders is null or v_req.confirmed_seekers is null then
+    return public._record_result(p_client_action_id, v_uid, p_game_id,
+      jsonb_build_object('game_id', p_game_id, 'seq', v_seq, 'pending', true));
+  end if;
+
+  -- Both teams agree: undo.
+  select * into v_target from public.game_overrides
+   where id = (v_req.params ->> 'override_id')::uuid and game_id = p_game_id for update;
+  if not found then
+    raise exception 'override_not_found' using errcode = 'P0001';
+  end if;
+  if v_target.undone_by is not null then
+    raise exception 'already_undone' using errcode = 'P0001';
+  end if;
+
+  insert into public.game_overrides (id, game_id, round, kind, params, reason, private, by_user, request_id)
+  values (v_oid, p_game_id, v_game.round, 'undo', v_req.params, v_req.reason, v_target.private, v_req.requested_by, v_req.id);
+  perform set_config('hd.override_id', v_oid::text, true);
+  perform public._undo_override(v_target.id);
+  update public.game_overrides set undone_by = v_oid where id = v_target.id;
+  if v_target.kind = 'undo' then
+    update public.game_overrides set undone_by = null
+     where id = public._param_uuid(v_target.params, 'override_id');
+  end if;
+  perform public._append_event(p_game_id, 'override_undone', jsonb_build_object('target_id', v_target.id));
+  -- The phones' pile count comes from draws, some of which this may have dropped.
+  if exists (select 1 from public.override_changes where override_id = v_target.id and tbl = 'card_instances') then
+    perform public._append_event(p_game_id, 'pile_counted', jsonb_build_object(
+      'round', v_game.round,
+      'pile_left', (select count(*) from public.card_instances
+                     where game_id = p_game_id and round = v_game.round and location = 'pile')), 'hiders');
+  end if;
+  perform set_config('hd.override_id', '', true);
+  perform public._settle_timers(p_game_id);
+
+  v_summary := 'Undid: ' || coalesce(v_target.summary, v_target.kind);
+  update public.game_overrides set summary = v_summary where id = v_oid;
+  update public.override_requests set resolved_at = now(), resolution = 'approved', override_id = v_oid where id = v_req.id;
+
+  v_seq := public._append_event(p_game_id, 'override', jsonb_build_object(
+    'override_id', v_oid,
+    'kind', 'undo',
+    'reason', v_req.reason,
+    'by', v_req.requested_by,
+    'summary', v_summary,
+    'private', v_target.private,
+    'request_id', v_req.id,
+    'target_id', v_target.id,
+    'confirmed_by', jsonb_build_object('hiders', v_req.confirmed_hiders, 'seekers', v_req.confirmed_seekers),
+    'params', jsonb_build_object('override_id', v_target.id)));
 
   return public._record_result(p_client_action_id, v_uid, p_game_id,
     jsonb_build_object('game_id', p_game_id, 'seq', v_seq, 'override_id', v_oid));

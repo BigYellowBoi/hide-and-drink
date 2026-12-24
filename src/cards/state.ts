@@ -737,6 +737,7 @@ export function applyCardEvent(state: CardsState, e: GameEvent): CardsState {
       return { ...state, hand: state.hand.filter((c) => c.instanceId !== id) }
     }
     case 'deck_reshuffled':
+    case 'pile_counted':
       return { ...state, pileLeft: num(p.pile_left) ?? state.pileLeft }
     case 'hand_limit_changed':
       return { ...state, handLimit: num(p.hand_limit) ?? state.handLimit }
