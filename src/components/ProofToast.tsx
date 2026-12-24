@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DRINK_BUCKET, proofToastText, type CardsState } from '../cards/state'
 import type { Team } from '../sync/types'
 import { PhotoThumb } from './PhotoThumb'
@@ -17,8 +17,12 @@ export function ProofToast({ cards, team, now, nameOf }: { cards: CardsState; te
   const [dismissed, setDismissed] = useState<string[]>([])
   const shown = cards.proofs.filter((p) => p.doneAt !== null && now - p.doneAt < SHOW_MS && now >= p.doneAt - 5000 && !dismissed.includes(toastKey(p)))
   const key = shown.map(toastKey).join()
+  const buzzed = useRef(new Set<string>())
   useEffect(() => {
-    if (key && typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(60)
+    // Only for a new one, not when an older one goes away.
+    const fresh = key.split(',').filter((k) => k && !buzzed.current.has(k))
+    for (const k of fresh) buzzed.current.add(k)
+    if (fresh.length && typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(60)
   }, [key])
   if (!shown.length) return null
   return (

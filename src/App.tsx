@@ -52,6 +52,14 @@ function GameScreen({
   const lobby = useMemo(() => deriveLobby(events), [events])
   const [confirmLeave, setConfirmLeave] = useArmed()
   const [fix, setFix] = useState<FixState>(false)
+  // The sheet belongs to the round or the break it was opened in: when one turns into the other
+  // (found, redone, next round) it closes, instead of jumping back to a different menu.
+  const between = lobby.status === 'round_over'
+  const [fixedBetween, setFixedBetween] = useState(between)
+  if (between !== fixedBetween) {
+    setFixedBetween(between)
+    setFix(false)
+  }
   const [rejoin, setRejoin] = useState<{ busy: boolean; err: string | null }>({ busy: false, err: null })
 
   // Remember this game's code: if the phone ever loses its player session, it can rejoin.
