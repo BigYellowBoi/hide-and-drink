@@ -53,7 +53,8 @@ export function teamNotices(events: readonly GameEvent[], cards: CardsState, tea
         break
       }
       case 'effect_clear_rejected': {
-        if (team !== 'seekers') break
+        // Cleared since: "try again" would be old news.
+        if (team !== 'seekers' || cards.effects.some((x) => x.id === p.effect_id && x.status === 'cleared')) break
         const card = effectCard(p.effect_id)
         const judge = card ? judgeOf(card) : null
         add(
