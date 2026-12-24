@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useState } from 'react'
+import { loadUntilDone } from '../lib/retry'
 import { supabase } from '../lib/supabase'
 import type { SyncTransport } from '../sync/transport'
 import { deletePlayArea, isBuiltIn, listPlayAreas, madeBy, type PlayAreaSummary } from '../lobby/playAreas'
@@ -25,14 +26,17 @@ export function Settings({ transport, onBack }: { transport: SyncTransport; onBa
   const { library, error: libraryError } = useLibrary(transport)
 
   useEffect(() => {
-    if (areas || !supabase) return
+    if (!supabase) return
     const client = supabase
-    transport
-      .signIn()
-      .then(() => listPlayAreas(client))
-      .then(setAreas)
-      .catch((e: unknown) => setErr(describeError(e)))
-  }, [areas, transport])
+    return loadUntilDone(
+      () => transport.signIn().then(() => listPlayAreas(client)),
+      (list) => {
+        setAreas(list)
+        setErr(null)
+      },
+      (e) => setErr(describeError(e)),
+    )
+  }, [transport])
 
   // Disarm after a few seconds, like removing a player.
   useEffect(() => {

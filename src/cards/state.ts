@@ -1,4 +1,5 @@
 import type { GameEvent } from '../sync/types'
+import { minutesText } from '../lib/duration'
 import type { LogEntry } from '../play/state'
 
 /** A card of this round's deck, as snapshotted at the start (game_started.deck). */
@@ -277,7 +278,7 @@ const updateEffect = (s: CardsState, id: string | null, f: (e: Effect) => Effect
   effects: s.effects.map((e) => (e.id === id ? f(e) : e)),
 })
 
-const minutes = (sec: number) => `${Math.round(sec / 60)} min`
+const minutes = minutesText
 
 export function applyCardEvent(state: CardsState, e: GameEvent): CardsState {
   const p = e.payload

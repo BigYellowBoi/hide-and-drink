@@ -79,6 +79,7 @@ import { Timeline } from './Timeline'
 import { PushToggle } from './PushToggle'
 import type { SyncTransport } from '../sync/transport'
 import { MapsLink } from './MapsLink'
+import { minutesText } from '../lib/duration'
 import { ManualShadeSheet } from './ManualShadeSheet'
 import { PresenceDot } from './PresenceDot'
 
@@ -449,7 +450,7 @@ export function TopbarClock({ sync, started, bonusS = 0 }: { sync: GameSync; sta
       <span className="topbar-label">{clock.phase === 'hiding' ? 'Hiding' : 'Seeking'}</span>
       <span className="topbar-time">
         {formatClock(clock.ms, { up: clock.phase === 'seeking' })}
-        {bonusS > 0 && <span className="topbar-bonus"> +{Math.round(bonusS / 60)} min</span>}
+        {bonusS > 0 && <span className="topbar-bonus"> +{minutesText(bonusS)}</span>}
       </span>
     </span>
   )

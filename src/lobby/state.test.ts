@@ -46,6 +46,14 @@ describe('deriveLobby', () => {
     expect(s.playAreaName).toBe('Inner')
   })
 
+  it('notices the same play area saved again with a new shape', () => {
+    const picked = [...lobbyEvents(), ev('play_area_changed', { play_area_id: 'p1', name: 'Inner' })]
+    const a = deriveLobby(picked)
+    const b = deriveLobby([...picked, ev('play_area_changed', { play_area_id: 'p1', name: 'Inner', saved: true })])
+    expect(b.playAreaId).toBe(a.playAreaId)
+    expect(b.playAreaSeq).not.toBe(a.playAreaSeq)
+  })
+
   it('drops players who leave and hands the host over', () => {
     const s = deriveLobby([...lobbyEvents(), ev('player_left', { user_id: 'h', name: 'Hana', new_host_id: 'a' })])
     expect(s.hostId).toBe('a')

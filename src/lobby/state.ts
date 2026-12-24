@@ -34,6 +34,8 @@ export interface LobbyState {
   config: Record<string, unknown>
   playAreaId: string | null
   playAreaName: string | null
+  /** Seq of the last time an area was picked or redrawn: the same id can have a new shape. */
+  playAreaSeq: number
   players: LobbyPlayer[]
   status: GameStatus
   started: StartedRound | null
@@ -48,6 +50,7 @@ export const emptyLobby: LobbyState = {
   config: {},
   playAreaId: null,
   playAreaName: null,
+  playAreaSeq: 0,
   players: [],
   status: 'lobby',
   started: null,
@@ -125,7 +128,7 @@ function applyCoreEvent(state: LobbyState, e: GameEvent): LobbyState {
     case 'config_changed':
       return isObject(p.config) ? { ...state, config: p.config } : state
     case 'play_area_changed':
-      return { ...state, playAreaId: str(p.play_area_id), playAreaName: str(p.name) }
+      return { ...state, playAreaId: str(p.play_area_id), playAreaName: str(p.name), playAreaSeq: e.seq }
     case 'game_started': {
       const area = isObject(p.play_area) ? p.play_area : {}
       const startedAt = Date.parse(str(p.started_at) ?? '')

@@ -15,10 +15,11 @@ import { formatClock } from '../hiding/state'
 import { describeError } from '../lobby/messages'
 import type { GameSync } from '../sync/engine'
 import type { Team } from '../sync/types'
+import { minutesText } from '../lib/duration'
 import { EffectBar } from './EffectsPanel'
 import { useProofPhoto } from './useProofPhoto'
 
-const minutes = (s: number) => `${Math.round(s / 60)} min`
+const minutes = minutesText
 
 /** Run one action with busy/error state. */
 function useAction(sync: GameSync) {

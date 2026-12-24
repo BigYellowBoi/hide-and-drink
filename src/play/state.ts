@@ -1,4 +1,5 @@
 import type { Feature, MultiPolygon, Polygon } from 'geojson'
+import { minutesText } from '../lib/duration'
 import type { GameEvent } from '../sync/types'
 import { isLngLat, type LngLat } from './geo'
 import { moveEndAt, parseMoveStarted, type MovePeriod } from '../hiding/move'
@@ -253,9 +254,8 @@ export function thermometerParams(q: Pick<Question, 'type' | 'params'>): Thermom
 
 /** Timeline line for a Move period starting. */
 export function moveText(m: MovePeriod): string {
-  const mins = Math.round((m.endsAt - m.startedAt) / 60_000)
   const within = m.radiusM !== null ? ` within ${m.radiusM >= 1000 ? `${+(m.radiusM / 1000).toFixed(1)} km` : `${Math.round(m.radiusM)} m`}` : ''
-  return `Hiders left ${m.from.name}: ${mins} min to settle at a new bar${within}. Seekers frozen, hide timer paused`
+  return `Hiders left ${m.from.name}: ${minutesText((m.endsAt - m.startedAt) / 1000)} to settle at a new bar${within}. Seekers frozen, hide timer paused`
 }
 
 const isOpen = (q: Question) => q.answer === null && q.closedBy === null

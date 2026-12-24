@@ -27,6 +27,7 @@ import { describeError } from '../lobby/messages'
 import type { GameSync } from '../sync/engine'
 import { PrivateLabel } from './PrivateLabel'
 import { CardFace } from './CardFace'
+import { minutesText } from '../lib/duration'
 import { SlideToConfirm } from './SlideToConfirm'
 import { useMediaPick } from './useProofPhoto'
 
@@ -154,7 +155,7 @@ function Hand({ sync, cards, canAct, ctx }: Props & { ctx: CastContext }) {
       </h2>
       {handBonusS(cards) > 0 && (
         <p className="ok small-note">
-          Time bonus in hand: +{Math.round(handBonusS(cards) / 60)} min. Counts if you still hold it when the round ends.
+          Time bonus in hand: +{minutesText(handBonusS(cards))}. Counts if you still hold it when the round ends.
         </p>
       )}
       {cards.nextRewardMultiplier !== 1 && (
