@@ -23,6 +23,7 @@ import { isDevMode } from './hiding/devPosition'
 import { PlaytestTools } from './components/PlaytestTools'
 import { effectiveEvents } from './overrides/state'
 import { refreshPush } from './lib/push'
+import { useArmed } from './lib/useArmed'
 import { buildLabel } from './lib/version'
 
 const transport = supabase ? supabaseTransport(supabase) : null
@@ -49,7 +50,7 @@ function GameScreen({
   // Undone host overrides drop out here, so every screen derives state without them.
   const events = useMemo(() => effectiveEvents(game.events), [game.events])
   const lobby = useMemo(() => deriveLobby(events), [events])
-  const [confirmLeave, setConfirmLeave] = useState(false)
+  const [confirmLeave, setConfirmLeave] = useArmed()
   const [fix, setFix] = useState<FixState>(false)
   const [rejoin, setRejoin] = useState<{ busy: boolean; err: string | null }>({ busy: false, err: null })
 

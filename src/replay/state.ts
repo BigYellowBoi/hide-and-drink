@@ -2,7 +2,7 @@ import type { MovePeriod } from '../hiding/move'
 import type { GameEvent, Team } from '../sync/types'
 import { deriveLobby, type StartedRound } from '../lobby/state'
 import { derivePlay, shadable, type Question } from '../play/state'
-import { deriveCards, type CardsState } from '../cards/state'
+import { deriveCards, zoneMultiplier, type CardsState } from '../cards/state'
 import { buildTimeline, type TimelineItem } from '../play/timeline'
 import { deriveHiding, type ChosenBar } from '../hiding/state'
 import { effectiveEvents } from '../overrides/state'
@@ -166,3 +166,7 @@ export function moveAt(round: ReplayRound, seq: number): MovePeriod | null {
   const play = derivePlay(round.events.filter((e) => e.seq <= seq))
   return play.round === round.round ? play.move : null
 }
+
+/** How much Prosperous Home had grown the hiding zone as of a step (seq), as the seekers' map used it. */
+export const zoneGrowthAt = (round: ReplayRound, seq: number): number =>
+  zoneMultiplier(deriveCards(round.events.filter((e) => e.seq <= seq)))

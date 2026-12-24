@@ -186,6 +186,11 @@ export function BarPicker({
 
   const addBar = async () => {
     if (!adding || !pin || !adding.name.trim()) return
+    // During a Move it couldn't be picked: say so instead of adding a bar that never shows.
+    if (within && !inReach({ lng: pin[0], lat: pin[1] })) {
+      setError(`That's more than ${formatDistance(within.radiusM)} from your old bar, so you couldn't move there.`)
+      return
+    }
     setBusy(true)
     setError(null)
     try {

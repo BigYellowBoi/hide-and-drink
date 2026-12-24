@@ -8,7 +8,7 @@ import { useQuestionTypes } from '../play/useQuestionTypes'
 import type { Question } from '../play/state'
 import { deriveRounds, formatDuration, names } from '../rounds/state'
 import { fetchReplay, type ReplayData } from '../replay/api'
-import { buildReplay, moveAt, roundAt, shadableAt, stepAt, trackAt, type Replay as ReplayModel, type ReplayRound, type ReplayStep } from '../replay/state'
+import { buildReplay, moveAt, roundAt, shadableAt, stepAt, trackAt, zoneGrowthAt, type Replay as ReplayModel, type ReplayRound, type ReplayStep } from '../replay/state'
 import { LazyGameMap } from './lazyMap'
 import { TimelineItemView } from './Timeline'
 import { PrivateWordContext } from './hiderCount'
@@ -19,7 +19,7 @@ import type { CityPack } from '../map/cityPack'
 import type { QuestionType } from '../play/questionTypes'
 import type { FeatureCollection } from 'geojson'
 import { deriveLobby } from '../lobby/state'
-import { hidingZone } from '../hiding/state'
+import { grownZone, hidingZone } from '../hiding/state'
 import { shadingBounds } from '../play/features'
 import { moveConstraint, shade } from '../play/shading'
 import { useCityLayers } from '../play/useCityLayers'
@@ -129,9 +129,10 @@ function ReplayView({
   const lobbyNow = useMemo(() => (round ? deriveLobby(round.events) : null), [round])
   const layer = useCityLayers(city, lobbyNow?.venues, cityPack)
   const playArea = round?.started.playArea ?? null
-  const barRadiusM = lobbyNow ? hidingZone(lobbyNow.config).barRadiusM : 0
   // Everything before the next reveal: a question's step shows its answer's shading too.
   const cutSeq = idx >= 0 ? (steps[idx + 1]?.seq ?? Infinity) - 1 : (round?.fromSeq ?? 0)
+  const growth = useMemo(() => (round ? zoneGrowthAt(round, cutSeq) : 1), [round, cutSeq])
+  const barRadiusM = lobbyNow ? grownZone(hidingZone(lobbyNow.config), growth).barRadiusM : 0
   const answered = useMemo(() => (round ? shadableAt(round, cutSeq) : []), [round, cutSeq])
   const move = useMemo(() => (round ? moveAt(round, cutSeq) : null), [round, cutSeq])
   const shading = useMemo(() => {
