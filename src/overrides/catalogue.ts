@@ -90,3 +90,18 @@ export function availableOverrides(isHost: boolean, isHider: boolean, onTeam = i
 /** A seeker host's hider-only fix goes to the hiders as a request instead. */
 export const needsHiderApproval = (o: Pick<OverrideOption, 'private' | 'kind'>, isHider: boolean, params: Record<string, unknown> = {}) =>
   o.kind !== 'undo' && !isHider && (o.private || params.team === 'hiders')
+
+/** What the form shows before anything is touched: sent as shown, so "Do it" does what it says. */
+export function withShownDefaults(kind: OverrideKind, params: Record<string, unknown>, handLimit: number): Record<string, unknown> {
+  const shown: Partial<Record<OverrideKind, Record<string, unknown>>> = {
+    add_penalty: { cost: 'shot' },
+    timer: { op: 'add', seconds: 300 },
+    freeze: { frozen: null },
+    reopen_question: { deadline_s: 300 },
+    set_blocking: { blocks: false },
+    set_hand_limit: { limit: handLimit },
+    draw_cards: { count: 1, pick: 1 },
+  }
+  const given = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined))
+  return { ...shown[kind], ...given }
+}

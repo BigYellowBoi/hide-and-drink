@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GameEvent } from '../sync/types'
-import { derivePlay, dueTimer, outcomeText, questionLabel, shadable } from './state'
+import { answerChoices, derivePlay, dueTimer, outcomeText, questionLabel, shadable } from './state'
 
 let seq = 0
 const ev = (type: string, payload: Record<string, unknown>, visibility: GameEvent['visibility'] = 'all'): GameEvent => ({
@@ -136,5 +136,29 @@ describe('powerups on questions', () => {
       ev('question_answered', { question_id: 'q1', answer: 'yes', reward_multiplier: 2, reward: { draw: 4, pick: 2 } }),
     ])
     expect(s.questions[0]).toMatchObject({ rewardMultiplier: 2, reward: { draw: 4, pick: 2 } })
+  })
+})
+
+describe('host fixes to answers', () => {
+  it('reopening drops the hand shading and the multiplied reward', () => {
+    const s = derivePlay([
+      started,
+      asked,
+      ev('question_answered', { question_id: 'q1', answer: 'yes', reward_multiplier: 2, reward: { draw: 4, pick: 2 } }),
+      ev('question_shading_set', { question_id: 'q1', shading: { mode: 'none' } }),
+      ev('question_reopened', { question_id: 'q1', deadline_at: '2026-11-20T11:00:00Z', deadline_s: 300 }),
+    ])
+    expect(s.pending).toMatchObject({ id: 'q1', manualShading: null, rewardMultiplier: null, reward: { draw: 2, pick: 1 } })
+  })
+
+  it('offers the exact answers the shading reads', () => {
+    expect(answerChoices({ type: 'radar', params: {} })).toEqual([['yes', 'Yes'], ['no', 'No']])
+    const candidates = [{ feature_id: 'f1', name: 'Museum', point: [153, -27] }]
+    expect(answerChoices({ type: 'tentacles', params: { candidates, null_answer: 'None in range' } })).toEqual([
+      ['f1', 'Museum'],
+      ['none', 'None in range'],
+    ])
+    expect(answerChoices({ type: 'photos', params: { null_answer: 'No photo' } })).toEqual([])
+    expect(answerChoices(undefined)).toEqual([])
   })
 })

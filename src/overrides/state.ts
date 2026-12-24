@@ -66,7 +66,7 @@ export interface OverrideRequest {
   /** Undo requests need a yes from each team (the asker's counts for theirs). */
   confirmed: { hiders: boolean; seekers: boolean }
   /** null while open. */
-  resolution: 'approved' | 'declined' | null
+  resolution: 'approved' | 'declined' | 'round_over' | null
 }
 
 export interface OverridesState {
@@ -105,6 +105,13 @@ export function deriveOverrides(events: readonly GameEvent[]): OverridesState {
     if (e.type === 'override_declined') {
       const r = requests.get(str(p.request_id) ?? '')
       if (r) r.resolution = 'declined'
+    }
+    if (e.type === 'requests_closed' && Array.isArray(p.request_ids)) {
+      // The round stopped with these still open: the server closed them.
+      for (const id of p.request_ids) {
+        const r = requests.get(str(id) ?? '')
+        if (r && r.resolution === null) r.resolution = 'round_over'
+      }
     }
     if (e.type === 'override' && str(p.override_id)) {
       const id = str(p.override_id)!

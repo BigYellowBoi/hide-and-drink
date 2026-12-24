@@ -160,7 +160,11 @@ export function Round({ sync, lobby, userId, canAct, events, positions, presence
   )
   const overrides = useMemo(() => deriveOverrides(events), [events])
   const [voteErr, setVoteErr] = useState<{ id: string; msg: string } | null>(null)
-  const [tab, setTab] = useState<Tab>('map')
+  const team = lobby.players.find((p) => p.userId === userId)?.team ?? null
+  const tabs = team ? TABS[team] : TABS.seekers
+  const [wantedTab, setTab] = useState<Tab>('map')
+  // Moved to the other team mid-game: its tabs may not include the one that was open.
+  const tab = tabs.some(([id]) => id === wantedTab) ? wantedTab : 'map'
   /** The pinned banner stack's element; banners portal into it (BannerStack). */
   const [bannerSlot, setBannerSlot] = useState<HTMLDivElement | null>(null)
   const logUnseen = useTimelineUnseen(sync.gameId, log, userId, tab === 'log')
@@ -178,7 +182,6 @@ export function Round({ sync, lobby, userId, canAct, events, positions, presence
     () => (layer && playArea ? { layer, bounds: shadingBounds(playArea), barRadiusM: zone.barRadiusM } : undefined),
     [layer, playArea, zone.barRadiusM],
   )
-  const team = lobby.players.find((p) => p.userId === userId)?.team ?? null
   // Seekers only: the hiders never see what the seekers have narrowed down.
   // After a Move the hider is near the old bar: the map starts again from that circle.
   const moveKeep = useMemo(() => moveConstraint(play.move, zone.barRadiusM), [play.move, zone.barRadiusM])
@@ -216,7 +219,6 @@ export function Round({ sync, lobby, userId, canAct, events, positions, presence
   if (!started) return null
   const hiderCount = lobby.players.filter((p) => p.team === 'hiders').length
   const clock = roundClock(started.startedAt, hidingPeriodAt(started, now), now, started.pauses)
-  const tabs = team ? TABS[team] : TABS.seekers
   const nameOf = (id: string | null) => lobby.players.find((p) => p.userId === id)?.name ?? 'a seeker'
   const shared: Shared = {
     play,
@@ -521,7 +523,7 @@ function HiderView({
     [bar, fix],
   )
 
-  const hiderBlocked = questionsBlockedBy(cards)
+  const hiderBlocked = questionsBlockedBy(cards, now)
   const fromBar = fix && bar ? distanceM([fix.lng, fix.lat], [bar.lng, bar.lat]) : null
   return (
     <>
@@ -542,7 +544,7 @@ function HiderView({
         <LockBanner cards={cards} team="hiders" now={now} />
         {/* What the curses block, where the hiders deal with cards (it used to sit in EffectsPanel). */}
         {(tab === 'hand' || tab === 'effects') && hiderBlocked.length > 0 && <BlockedBanner effects={hiderBlocked} team="hiders" />}
-        {(tab === 'hand' || tab === 'effects') && <OtherBlockedBanners cards={cards} team="hiders" />}
+        {(tab === 'hand' || tab === 'effects') && <OtherBlockedBanners cards={cards} team="hiders" now={now} />}
       </Pinned>
       <DrinkProofs sync={sync} cards={cards} team="hiders" canAct={canAct} />
       {play.pending && (
@@ -788,7 +790,7 @@ function SeekerView({
   )
   const frozen = moveRunning(play.move, now)
   const pending = play.pending
-  const blocked = questionsBlockedBy(cards)
+  const blocked = questionsBlockedBy(cards, now)
   const banned = useMemo(() => bannedSet(cards), [cards])
   // Each question once per run (the server refuses question_used); host-voided ones don't count.
   const used = useMemo(
@@ -802,7 +804,7 @@ function SeekerView({
       <Pinned>
         {/* On the Effects tab itself there is nothing to open. */}
         {blocked.length > 0 && <BlockedBanner effects={blocked} team="seekers" onOpen={tab !== 'effects' ? goEffects : undefined} />}
-        <OtherBlockedBanners cards={cards} team="seekers" onOpen={tab !== 'effects' ? goEffects : undefined} />
+        <OtherBlockedBanners cards={cards} team="seekers" now={now} onOpen={tab !== 'effects' ? goEffects : undefined} />
         <LockBanner cards={cards} team="seekers" now={now} />
         <MoveBanner move={play.move} team="seekers" now={now} />
         {cards.moving && !frozen && (

@@ -20,6 +20,7 @@ import {
   type PendingDraw,
 } from '../cards/state'
 import { supabase } from '../lib/supabase'
+import { loadUntilDone } from '../lib/retry'
 import { loadQuestionTypes, optionLabel, type QuestionType } from '../play/questionTypes'
 import { isSupportedType, typeName } from '../play/state'
 import { describeError } from '../lobby/messages'
@@ -351,9 +352,8 @@ function BanPicker({
   const [types, setTypes] = useState<QuestionType[] | null>(null)
   useEffect(() => {
     if (!supabase) return
-    loadQuestionTypes(supabase, city)
-      .then(setTypes)
-      .catch(() => setTypes([]))
+    const client = supabase
+    return loadUntilDone(() => loadQuestionTypes(client, city), setTypes)
   }, [city])
   const banned = bannedSet(cards)
   const pickedTypes = new Set(picks.map((k) => k.split(':')[0]))

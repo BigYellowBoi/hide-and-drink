@@ -132,19 +132,19 @@ describe('deriveCards', () => {
     })
     const s = deriveCards([started, drawn, kept, played])
     expect(s.hand).toEqual([])
-    expect(questionsBlockedBy(s).map((e) => e.id)).toEqual(['e1'])
+    expect(questionsBlockedBy(s, 0).map((e) => e.id)).toEqual(['e1'])
     const now = Date.parse('2026-11-20T10:05:00Z')
     expect(effectPhase(s.effects[0], now)).toBe('until_cleared')
 
     const asked = deriveCards([started, played, ev('effect_clear_requested', { effect_id: 'e1' })])
     expect(effectPhase(asked.effects[0], now)).toBe('awaiting_confirm')
-    expect(questionsBlockedBy(asked)).toHaveLength(1)
+    expect(questionsBlockedBy(asked, 0)).toHaveLength(1)
 
     const rejected = deriveCards([started, played, ev('effect_clear_requested', { effect_id: 'e1' }), ev('effect_clear_rejected', { effect_id: 'e1' })])
     expect(rejected.effects[0].status).toBe('active')
 
     const cleared = deriveCards([started, played, ev('effect_clear_requested', { effect_id: 'e1' }), ev('effect_cleared', { effect_id: 'e1' })])
-    expect(questionsBlockedBy(cleared)).toEqual([])
+    expect(questionsBlockedBy(cleared, 0)).toEqual([])
     expect(liveEffects(cleared, now)).toEqual([])
   })
 
@@ -346,7 +346,7 @@ describe('powerups, bans, vetoes, utilities and drink proofs', () => {
     expect(vetoable(before, before.played[0], t0)).toBe(true)
     const s = deriveCards([s0, curse, veto])
     expect(s.effects[0].status).toBe('vetoed')
-    expect(questionsBlockedBy(s)).toEqual([])
+    expect(questionsBlockedBy(s, 0)).toEqual([])
     expect(liveEffects(s, t0)).toEqual([])
     expect(vetoable(s, s.played[0], t0)).toBe(false)
     expect(vetoLock(s, t0 + 60_000)?.name).toBe('CUISINE')
@@ -444,7 +444,7 @@ describe('trivia curses', () => {
     expect(e.trivia).toEqual({ count: 3, need: 3, topic: 'Harry Potter', questions: null, forced: false, lastFailed: null })
     expect(triviaTodo(e, 'hiders')).toBe('write')
     expect(triviaTodo(e, 'seekers')).toBeNull()
-    expect(questionsBlockedBy(s)).toEqual([])
+    expect(questionsBlockedBy(s, 0)).toEqual([])
     expect(clearable(e, 0)).toBe(false)
     expect(liveEffects(s, 0)).toHaveLength(1)
     expect(cardFacts(parseCard(moll)!)).toContain('3 trivia questions (Harry Potter)')
@@ -571,10 +571,10 @@ describe('curses blocking transport', () => {
       ev('card_played', { round: 1, instance_id: 'i2', card: moll, effect_id: 'e2', count: 3 }),
     ]
     let s = deriveCards(events)
-    expect(otherBlocks(s).map(([what, es]) => [what, es.map((e) => e.card.name)])).toEqual([['transport', ['CLASH', 'MOLL']]])
-    expect(questionsBlockedBy(s)).toEqual([])
+    expect(otherBlocks(s, 0).map(([what, es]) => [what, es.map((e) => e.card.name)])).toEqual([['transport', ['CLASH', 'MOLL']]])
+    expect(questionsBlockedBy(s, 0)).toEqual([])
     s = deriveCards([...events, ev('effect_cleared', { effect_id: 'e1' }), ev('effect_cleared', { effect_id: 'e2' })])
-    expect(otherBlocks(s)).toEqual([])
+    expect(otherBlocks(s, 0)).toEqual([])
   })
 })
 
@@ -713,5 +713,45 @@ describe('Not applicable', () => {
     expect(canSayNotApplicable(cancelled.effects[0], t0)).toBe(false)
     expect(cancelled.log.at(-1)?.text).toContain('cancelled')
     expect(canSayNotApplicable(deriveCards([start, ev('card_played', { round: 1, instance_id: 'n2', card: card('p', 'timed', { duration_s: 60 }), effect_id: 'e8', ends_at: '2026-11-20T10:03:00Z' })]).effects[0], t0)).toBe(false)
+  })
+})
+
+describe('bug run fixes', () => {
+  const s0 = ev('game_started', { round: 1, deck: [], hand_limit: 6 })
+  const t = (m: number) => Date.parse('2026-11-20T10:00:00Z') + m * 60_000
+
+  it('a timed curse stops blocking when its time is up', () => {
+    const timed = ev('card_played', {
+      round: 1, instance_id: 'i1', effect_id: 'e1', ends_at: '2026-11-20T10:10:00Z', duration_s: 600, blocks_questions: true,
+      card: card('lock', 'timed', { duration_s: 600, blocks: 'transport' }),
+    })
+    const s = deriveCards([s0, timed])
+    expect(questionsBlockedBy(s, t(5))).toHaveLength(1)
+    expect(otherBlocks(s, t(5))).toHaveLength(1)
+    expect(questionsBlockedBy(s, t(11))).toEqual([])
+    expect(otherBlocks(s, t(11))).toEqual([])
+  })
+
+  it('cancelling the veto of an unanswered curse puts it back to waiting', () => {
+    const played = ev('card_played', {
+      round: 1, instance_id: 'i1', effect_id: 'e1', awaiting_seekers: true, card: card('prison', 'timed', { duration_s: 600 }),
+    })
+    const veto = ev('curse_vetoed', { instance_id: 'i1', effect_id: 'e1', lock_s: 0 })
+    const back = (extra: Record<string, unknown>) =>
+      deriveCards([s0, played, veto, ev('veto_cancelled', { instance_id: 'i1', effect_id: 'e1', ...extra })]).effects[0].status
+    expect(back({ effect_status: 'awaiting_seekers' })).toBe('awaiting_seekers')
+    expect(back({})).toBe('active')
+  })
+
+  it('editing an old answer spends no waiting modifier', () => {
+    const double = ev('card_played', { round: 1, instance_id: 'i1', reward_multiplier: 2, card: card('double', 'next_question_modifier') })
+    expect(deriveCards([s0, double, ev('question_answered', { question_id: 'q', answer: 'no', drew: false })]).nextRewardMultiplier).toBe(2)
+    expect(deriveCards([s0, double, ev('question_answered', { question_id: 'q', answer: 'no' })]).nextRewardMultiplier).toBe(1)
+  })
+
+  it('a veto lock of 0 is 0', () => {
+    const s = deriveCards([s0])
+    expect(nextVetoLockS(s, { veto: { base_lock_s: 0, step_s: 0 } })).toBe(0)
+    expect(nextVetoLockS(s, {})).toBe(600)
   })
 })

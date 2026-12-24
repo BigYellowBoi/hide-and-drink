@@ -119,3 +119,10 @@ export function listedVenues(features: readonly Feature<Geometry, PackProps>[], 
   }
   return out.sort((a, b) => a.name.localeCompare(b.name))
 }
+
+/** The bars the server listed plus the ones the hiders added this round since. */
+export function withTeamVenues(ids: readonly string[], edits: VenueEdits, round: number): string[] {
+  const hidden = new Set(edits.hidden)
+  const known = new Set(ids)
+  return [...ids, ...edits.added.filter((v) => v.round === round && !known.has(v.id) && !hidden.has(v.id)).map((v) => v.id)]
+}

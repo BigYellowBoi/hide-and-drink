@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import type { FeatureCollection } from 'geojson'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { supabase } from '../lib/supabase'
+import { loadUntilDone } from '../lib/retry'
 import { layerCollection, loadCityPack, type CityPack } from '../map/cityPack'
 import { circlePolygon, distanceM, formatDistance } from '../map/geo'
 import { boundsOf, outsideMask, type AreaCollection } from '../map/playArea'
@@ -207,13 +208,15 @@ export function GameMap({ city, playArea, onReady, className, tapNames = true, o
 
   useEffect(() => {
     if (!supabase || cityPack) return
-    let live = true
-    loadCityPack(supabase, city)
-      .then((p) => live && setPack(p))
-      .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)))
-    return () => {
-      live = false
-    }
+    const client = supabase
+    return loadUntilDone(
+      () => loadCityPack(client, city),
+      (p) => {
+        setError(null)
+        setPack(p)
+      },
+      (e) => setError(e instanceof Error ? e.message : String(e)),
+    )
   }, [city, cityPack])
 
   useEffect(() => {

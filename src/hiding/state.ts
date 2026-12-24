@@ -33,13 +33,16 @@ export function deriveHiding(events: readonly GameEvent[], round: number): Hidin
   let state: HidingState = { bar: null, frozen: false, moving: false, zoneMultiplier: 1 }
   // Prosperous Home (params.zone_radius_multiplier), unless vetoed.
   const boosts = new Map<string, number>()
+  const vetoed = new Set<string>()
   for (const e of events) {
     if (e.payload.round !== round) continue
     if (e.type === 'card_played' && isObj(e.payload.card) && isObj(e.payload.card.params)) {
       const m = num(e.payload.card.params.zone_radius_multiplier)
       if (m !== null && m > 0 && m <= 10 && typeof e.payload.instance_id === 'string') boosts.set(e.payload.instance_id, m)
     } else if (e.type === 'curse_vetoed' && typeof e.payload.instance_id === 'string') {
-      boosts.delete(e.payload.instance_id)
+      vetoed.add(e.payload.instance_id)
+    } else if (e.type === 'veto_cancelled' && typeof e.payload.instance_id === 'string') {
+      vetoed.delete(e.payload.instance_id)
     }
     if (e.type === 'bar_chosen') {
       const p = e.payload
@@ -67,7 +70,7 @@ export function deriveHiding(events: readonly GameEvent[], round: number): Hidin
       state = { ...state, frozen: e.payload.frozen }
     }
   }
-  const zoneMultiplier = [...boosts.values()].reduce((a, b) => a * b, 1)
+  const zoneMultiplier = [...boosts].reduce((a, [id, m]) => (vetoed.has(id) ? a : a * m), 1)
   return { ...state, zoneMultiplier, bar: state.bar && { ...state.bar, radiusM: state.bar.radiusM * zoneMultiplier } }
 }
 

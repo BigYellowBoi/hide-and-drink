@@ -228,6 +228,17 @@ export function candidatesOf(q: Pick<Question, 'params'>): Candidate[] {
     : []
 }
 
+/** Every fixed answer a question takes, with its words. Empty: free text, a number or a photo. */
+export function answerChoices(q: Pick<Question, 'type' | 'params'> | undefined): [string, string][] {
+  if (!q) return []
+  const fixed =
+    q.type === 'tentacles'
+      ? candidatesOf(q).map((c) => c.feature_id)
+      : (ANSWERS[q.type] ?? (q.type === 'bonus' && q.params.answer_kind === 'yes_no' ? ['yes', 'no'] : []))
+  const all = fixed.length && typeof q.params.null_answer === 'string' ? [...fixed, NULL_ANSWER] : fixed
+  return all.map((a) => [a, answerText(q, a)])
+}
+
 export function radarParams(q: Pick<Question, 'type' | 'params'>): RadarParams | null {
   const d = num(q.params.distance_m)
   return q.type === 'radar' && isLngLat(q.params.center) && d ? { center: q.params.center, distance_m: d } : null
@@ -461,6 +472,12 @@ export function applyPlayEvent(state: PlayState, e: GameEvent): PlayState {
         answer: null,
         answeredAt: null,
         closedBy: null,
+        // The server drops the old answer's hand shading, and a multiplied reward was spent on it.
+        manualShading: null,
+        rewardMultiplier: null,
+        reward: x.rewardMultiplier
+          ? { draw: Math.round(x.reward.draw / x.rewardMultiplier), pick: Math.round(x.reward.pick / x.rewardMultiplier) }
+          : x.reward,
         late: false,
         overdue: false,
         penaltyCancelled: false,

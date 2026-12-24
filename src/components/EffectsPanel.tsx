@@ -126,10 +126,10 @@ export function BlockedBanner({
 }
 
 /** One yellow banner per thing curses block besides questions (params.blocks, e.g. transport). */
-export function OtherBlockedBanners({ cards, team, onOpen }: { cards: CardsState; team: Team; onOpen?: () => void }) {
+export function OtherBlockedBanners({ cards, team, now, onOpen }: { cards: CardsState; team: Team; now: number; onOpen?: () => void }) {
   return (
     <>
-      {otherBlocks(cards).map(([what, effects]) => (
+      {otherBlocks(cards, now).map(([what, effects]) => (
         <BlockedBanner key={what} what={what} effects={effects} team={team} onOpen={onOpen} />
       ))}
     </>

@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import type { FeatureCollection } from 'geojson'
 import { supabase } from '../lib/supabase'
+import { loadUntilDone } from '../lib/retry'
 import { readLocal, writeLocal } from '../lib/storage'
 import type { GameSync } from '../sync/engine'
 import type { AreaCollection } from '../map/playArea'
@@ -92,9 +93,15 @@ export function AskPanel({
 
   useEffect(() => {
     if (!supabase) return
-    loadQuestionTypes(supabase, city)
-      .then(setTypes)
-      .catch((e: unknown) => setErr(describeError(e)))
+    const client = supabase
+    return loadUntilDone(
+      () => loadQuestionTypes(client, city),
+      (t) => {
+        setErr(null)
+        setTypes(t)
+      },
+      (e) => setErr(describeError(e)),
+    )
   }, [city])
 
   const saveStart = (p: LngLat | null) => {

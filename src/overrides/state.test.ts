@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { GameEvent } from '../sync/types'
 import { deriveOverrides, effectiveEvents, openRequests, undoneOverrides, undoVotesFor } from './state'
-import { availableOverrides, needsHiderApproval, OVERRIDES } from './catalogue'
+import { availableOverrides, needsHiderApproval, OVERRIDES, withShownDefaults } from './catalogue'
 import { derivePlay, shownEnd } from '../play/state'
 import { deriveCards, lockedUntil, openProofs } from '../cards/state'
 import { deriveLobby } from '../lobby/state'
@@ -208,5 +208,30 @@ describe('catalogue', () => {
 
   it('every option explains itself in one line', () => {
     for (const o of OVERRIDES) expect(o.line.length).toBeLessThan(110)
+  })
+})
+
+describe('requests and shown defaults', () => {
+  it('closes requests still open when the round ends', () => {
+    seq = 0
+    const events = [
+      started(),
+      ev('override_requested', { request_id: 'r1', kind: 'give_card', reason: 'x', by: 'u1', team: 'seekers' }),
+      ev('override_requested', { request_id: 'r2', kind: 'undo', reason: 'y', by: 'u1', team: 'seekers' }),
+      ev('override_declined', { request_id: 'r1' }),
+      ev('requests_closed', { round: 1, request_ids: ['r1', 'r2'], reason: 'round_over' }),
+    ]
+    const s = deriveOverrides(events)
+    expect(openRequests(s)).toEqual([])
+    expect(undoVotesFor(s, 'hiders')).toEqual([])
+    expect(s.requests.map((r) => r.resolution)).toEqual(['declined', 'round_over'])
+  })
+
+  it('sends what the form shows', () => {
+    expect(withShownDefaults('set_blocking', { effect_id: 'e' }, 6)).toEqual({ effect_id: 'e', blocks: false })
+    expect(withShownDefaults('draw_cards', { count: 3 }, 6)).toEqual({ count: 3, pick: 1 })
+    expect(withShownDefaults('set_hand_limit', {}, 6)).toEqual({ limit: 6 })
+    expect(withShownDefaults('reopen_question', { deadline_s: 60 }, 6)).toEqual({ deadline_s: 60 })
+    expect(withShownDefaults('clear_effect', { effect_id: undefined }, 6)).toEqual({})
   })
 })
