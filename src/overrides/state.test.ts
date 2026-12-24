@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { GameEvent } from '../sync/types'
 import { deriveOverrides, effectiveEvents, openRequests, undoneOverrides, undoVotesFor } from './state'
-import { availableOverrides, needsHiderApproval, OVERRIDES, withShownDefaults } from './catalogue'
+import { availableOverrides, needsHiderApproval, OVERRIDES, readyToSend, withShownDefaults } from './catalogue'
 import { derivePlay, shownEnd } from '../play/state'
 import { deriveCards, lockedUntil, openProofs } from '../cards/state'
 import { deriveLobby } from '../lobby/state'
@@ -244,5 +244,21 @@ describe('requests and shown defaults', () => {
     expect(withShownDefaults('set_hand_limit', {}, 6)).toEqual({ limit: 6 })
     expect(withShownDefaults('reopen_question', { deadline_s: 60 }, 6)).toEqual({ deadline_s: 60 })
     expect(withShownDefaults('clear_effect', { effect_id: undefined }, 6)).toEqual({})
+  })
+
+  it('nothing goes out with a pick still missing', () => {
+    const ready = (kind: Parameters<typeof readyToSend>[0], p: Record<string, unknown>) => readyToSend(kind, withShownDefaults(kind, p, 6))
+    expect(ready('undo', {})).toBe(false)
+    expect(ready('undo', { override_id: 'x' })).toBe(true)
+    expect(ready('lift_ban', { type: '', option_id: '' })).toBe(false)
+    expect(ready('timer', { timer: 'hiding' })).toBe(true)
+    expect(ready('timer', { timer: 'answer' })).toBe(false)
+    expect(ready('timer', { timer: 'answer', id: 'q', op: 'pause', seconds: 0 })).toBe(true)
+    expect(ready('timer', { timer: 'hiding', op: 'add', seconds: 0 })).toBe(false)
+    expect(ready('set_bar', {})).toBe(false)
+    expect(ready('set_bar', { name: 'Pub', lng: 1, lat: 1 })).toBe(true)
+    expect(ready('draw_cards', { count: 1, pick: 2 })).toBe(false)
+    expect(ready('adjust_score', { round: 1, seconds: 0 })).toBe(false)
+    expect(ready('freeze', {}) && ready('reshuffle', {}) && ready('redo_round', {})).toBe(true)
   })
 })

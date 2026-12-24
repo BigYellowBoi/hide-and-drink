@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import type { FeatureCollection } from 'geojson'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { supabase } from '../lib/supabase'
+import { describeError } from '../lobby/messages'
 import { loadUntilDone } from '../lib/retry'
 import { layerCollection, loadCityPack, type CityPack } from '../map/cityPack'
 import { circlePolygon, distanceM, formatDistance } from '../map/geo'
@@ -215,7 +216,7 @@ export function GameMap({ city, playArea, onReady, className, tapNames = true, o
         setError(null)
         setPack(p)
       },
-      (e) => setError(e instanceof Error ? e.message : String(e)),
+      (e) => setError(describeError(e)),
     )
   }, [city, cityPack])
 

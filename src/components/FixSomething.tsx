@@ -12,7 +12,7 @@ import { featureId } from '../play/features'
 import type { Team } from '../sync/types'
 import { usePosition } from '../hiding/usePosition'
 import { isDevMode } from '../hiding/devPosition'
-import { availableOverrides, needsHiderApproval, optionOf, withShownDefaults, type OverrideOption } from '../overrides/catalogue'
+import { availableOverrides, needsHiderApproval, optionOf, readyToSend, withShownDefaults, type OverrideOption } from '../overrides/catalogue'
 import type { OverrideRequest, OverridesState } from '../overrides/state'
 import { formatDuration, names, type RoundScore } from '../rounds/state'
 
@@ -389,6 +389,9 @@ export function FixSomething({ sync, lobby, play, cards, overrides, userId, team
   const shownParams = option ? withShownDefaults(option.kind, params, cards.handLimit) : params
   const sendParams = option?.kind === 'ask_question' && pos.fix ? { ...shownParams, params: { center: [pos.fix.lng, pos.fix.lat] } } : shownParams
   const toHiders = option && !request && needsHiderApproval(option, isHider, params)
+  /** A private fix goes to the hiders with no details: they pick them. */
+  const outgoing = toHiders && option.private ? {} : sendParams
+  const ready = option !== null && option !== undefined && ((toHiders && option.private) || readyToSend(option.kind, sendParams))
 
   return createPortal(
     <div className="info-backdrop" onClick={onClose}>
@@ -456,8 +459,8 @@ export function FixSomething({ sync, lobby, play, cards, overrides, userId, team
                 </button>
               )}
               <button
-                disabled={busy || !canAct || (!request && !reason.trim())}
-                onClick={() => void submit(toHiders && option.private ? {} : sendParams)}
+                disabled={busy || !canAct || !ready || (!request && !reason.trim())}
+                onClick={() => void submit(outgoing)}
               >
                 {busy ? 'Saving…' : toHiders ? 'Ask the hiders' : option.kind === 'undo' ? 'Ask both teams' : 'Do it'}
               </button>
@@ -496,7 +499,7 @@ function BarFields({
     <>
       <label className="fix-field">
         <span>Find a bar</span>
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name" />
+        <input value={search} maxLength={60} onChange={(e) => setSearch(e.target.value)} placeholder="Name" />
       </label>
       {matches.map((m) => (
         <button key={m.id} className={`fix-option${params.venue_id === m.id ? ' on' : ''}`} onClick={() => setParams({ venue_id: m.id })}>

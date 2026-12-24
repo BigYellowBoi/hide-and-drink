@@ -178,5 +178,8 @@ export const describeCode = (code: string) => MESSAGES[code] ?? code.replace(/_/
 
 export function describeError(e: unknown): string {
   if (e instanceof ActionError) return e.code === 'stale_state' ? e.message : describeCode(e.code)
-  return e instanceof Error ? (MESSAGES[e.message] ?? e.message) : String(e)
+  const text = e instanceof Error ? e.message : String(e)
+  // What browsers say when there's no signal ("Failed to fetch", "Load failed" on iPhones).
+  if (/failed to fetch|load failed|networkerror/i.test(text)) return MESSAGES.network
+  return MESSAGES[text] ?? text
 }

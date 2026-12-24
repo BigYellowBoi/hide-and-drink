@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeCode } from './messages'
+import { describeCode, describeError } from './messages'
 
 const sql = Object.values(import.meta.glob('../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true })) as string[]
 
@@ -15,5 +15,10 @@ describe('error messages', () => {
     const codes = new Set(sql.flatMap((s) => [...s.matchAll(/raise exception '([a-z_]+)'/g)].map((m) => m[1])))
     expect(codes.size).toBeGreaterThan(100)
     expect([...codes].filter((c) => !NOT_SHOWN.has(c) && describeCode(c) === c.replace(/_/g, ' '))).toEqual([])
+  })
+
+  it('no signal reads the same on every browser', () => {
+    for (const m of ['TypeError: Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'])
+      expect(describeError(new Error(m))).toBe(describeCode('network'))
   })
 })

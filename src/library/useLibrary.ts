@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { SyncTransport } from '../sync/transport'
+import { describeError } from '../lobby/messages'
 import { fetchLibrary, type Library } from './library'
 
 export const LIBRARY_TOPIC = 'library'
@@ -25,7 +26,7 @@ export function useLibrary(transport: SyncTransport | null) {
         setError(null)
       }
     } catch (e) {
-      if (alive.current) setError(e instanceof Error ? e.message : String(e))
+      if (alive.current) setError(describeError(e))
     }
   }, [])
 
@@ -50,7 +51,7 @@ export function useLibrary(transport: SyncTransport | null) {
         )
         void reload()
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((e: unknown) => setError(describeError(e)))
 
     const onVisible = () => document.visibilityState === 'visible' && soon()
     document.addEventListener('visibilitychange', onVisible)

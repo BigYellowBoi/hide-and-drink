@@ -121,7 +121,7 @@ export function BarPicker({
         setPack(p)
         setLoadedIds(ids)
       },
-      (e) => setLoadError(e instanceof Error ? e.message : String(e)),
+      (e) => setLoadError(describeError(e)),
     )
   }, [city, sync])
 
