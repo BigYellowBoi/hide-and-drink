@@ -115,5 +115,7 @@ describe('card params', () => {
     expect(paramProblem('time_bonus', { minutes: 0 })).toMatch(/Minutes/)
     expect(paramProblem('text', { utility: 'wheel', wheel_options: ['a'] })).toMatch(/Wheel/)
     expect(paramProblem('text', { utility: 'dice', dice: 2 })).toBeNull()
+    expect(paramProblem('question_ban', { count: 8, distinct_types: true })).toMatch(/at most 7/)
+    expect(paramProblem('question_ban', { count: 7, distinct_types: true })).toBeNull()
   })
 })

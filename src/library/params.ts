@@ -1,3 +1,5 @@
+import { TYPE_NAMES } from '../play/state'
+
 /**
  * The card params the app's code reads, per behaviour, so the card editor can show real
  * fields instead of raw JSON. This describes code (what play_card and the phones act on),
@@ -246,6 +248,9 @@ export function paramProblem(behaviour: string, params: Record<string, unknown>)
       return `${f.label}: a whole number up to ${f.max ?? 10}.`
     if (f.key === 'draw' && v === 0) return 'Draw: at least 1.'
     if ((f.key === 'count' || f.key === 'dice') && v === 0) return `${f.label}: at least 1.`
+    const types = Object.keys(TYPE_NAMES).length
+    if (behaviour === 'question_ban' && f.key === 'count' && params.distinct_types === true && Number(v) > types)
+      return `${f.label}: at most ${types} when each is from a different type.`
     if (f.key === 'reward_multiplier' && typeof v === 'number' && v < 1) return 'Reward multiplier: at least 1.'
     if (f.key === 'wheel_options' && Array.isArray(v) && v.length < 2) return 'Wheel options: at least 2.'
   }
